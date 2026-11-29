@@ -37,6 +37,56 @@ User administration is limited to:
 
 The existing `POST /api/v1/users` route is reserved and responds with `501 Not Implemented`; it does not provision users. Physical deletion through `DELETE /api/v1/users/:id` is not part of the API. Deactivation preserves the profile and its historical references. See [ADR-008](./docs/adr/ADR-008-Politica-Aprovisionamiento-y-Ciclo-de-Vida-de-Usuarios.md).
 
+## Catalog relations, related users, and diagrams
+
+Catalog detail endpoints expose batched relationship queries:
+
+- `GET /api/v1/{applications,roles,modules,resources,permissions,menus}/:id/relations`
+- `GET /api/v1/{applications,roles,menus}/:id/users`
+- `GET /api/v1/{applications,roles,modules,resources,menus}/:id/diagram`
+
+These endpoints require the corresponding catalog read permission. Inactive
+records and relationships are omitted by default; `?includeInactive=true`
+includes them for administrative review. The relations response groups related
+catalog entities and users, while diagram responses provide `nodes`, `edges`,
+and Mermaid text. Menu users are derived from effective cached permissions and
+active role/module assignments. Since `UserProfile` has no `username` field,
+related-user responses return `username: null` and include the available email
+and display name.
+
+## RBAC relationship lifecycle (FASE 0.3)
+
+Role-module, role-permission, user-role, module-resource and menu-permission
+assignments preserve one historical row per relationship. Individual
+assignments use `POST` on the relationship collection; activation and
+deactivation use `PATCH .../status` with `{"active": true|false}`. Repeating an
+assignment does not create a duplicate. Existing `PUT` replacement routes
+remain available, apply only the calculated differences, and deactivate
+omitted relationships instead of deleting them.
+
+Before a replacement, clients can preview its impact without changing data:
+
+- `POST /api/v1/users/:id/roles/impact`
+- `POST /api/v1/roles/:id/modules/impact`
+- `POST /api/v1/roles/:id/permissions/impact`
+- `POST /api/v1/modules/:id/resources/impact`
+- `POST /api/v1/menus/:id/permissions/impact`
+
+`POST /api/v1/menus/:id/permissions` assigns a permission to every active
+MenuItem under the menu; its status route changes all matching active MenuItem
+associations. Role and user relationship changes rebuild only the affected
+user/role permission caches. Module-resource and menu-permission relations are
+read from their source tables, so they do not trigger a global cache rebuild.
+Relationship changes are recorded with actor, before/after state and audit
+context. No relationship `DELETE` endpoint is exposed; see [ADR-001](./docs/adr/ADR-001-Politica-Global-SoftDelete.md)
+and the [FASE 0.3 risk record](./docs/riesgos/FASE-0.3-Relaciones-RBAC.md).
+
+The database migration adds the required state/audit columns where missing,
+normalizes `updated_by` to UUID after validating existing values, and adds
+unique relationship indexes. Review pre-existing invalid audit values or
+duplicates before applying it:
+`docs/database/migrations/2026-11-29-phase-0.3-relationship-lifecycle.sql`.
+
 ## Project setup
 
 ```bash

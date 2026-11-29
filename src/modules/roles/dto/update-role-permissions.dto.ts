@@ -73,20 +73,18 @@ export class UpdateRolePermissionsDto {
       ↓
       Autorización dinámica de endpoints
       `,
-    example: {
-      permissions: [
-        {
-          resourceId: '08edb391-5051-48bc-b876-94dff41ce6ee',
-          permissionId: 'd355eea1-0984-4cfd-ad34-726d2e238661',
-          applicationId: '30aa6643-de90-4dee-845c-687a31dc781f',
-        },
-        {
-          resourceId: 'abcc330b-a3e8-4b13-ac9e-feb142ec826b',
-          permissionId: 'c4f1d417-6e45-467e-b022-8c113fa7bbc3',
-          applicationId: '30aa6643-de90-4dee-845c-687a31dc781f',
-        },
-      ],
-    },
+    example: [
+      {
+        resourceId: '08edb391-5051-48bc-b876-94dff41ce6ee',
+        permissionId: 'd355eea1-0984-4cfd-ad34-726d2e238661',
+        applicationId: '30aa6643-de90-4dee-845c-687a31dc781f',
+      },
+      {
+        resourceId: 'abcc330b-a3e8-4b13-ac9e-feb142ec826b',
+        permissionId: 'c4f1d417-6e45-467e-b022-8c113fa7bbc3',
+        applicationId: '30aa6643-de90-4dee-845c-687a31dc781f',
+      },
+    ],
   })
   @IsArray()
   @ValidateNested({ each: true })

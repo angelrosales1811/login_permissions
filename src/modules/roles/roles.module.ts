@@ -15,6 +15,7 @@ import { Resource } from '../resources/entities/resource.entity';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
+import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { UserRole } from './entities/user-role.entity';
       ModuleResource,
     ]),
     PermissionsModule,
+    CatalogInsightsModule,
   ],
   controllers: [RolesController],
   providers: [

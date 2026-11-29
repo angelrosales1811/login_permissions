@@ -28,6 +28,13 @@ describe('UsersService individual lifecycle', () => {
   };
   const userRoleRepository = {
     find: jest.fn(),
+    findOne: jest.fn(),
+    create: jest.fn(),
+    save: jest.fn(),
+  };
+  const roleRepository = {
+    find: jest.fn(),
+    findOne: jest.fn(),
   };
   const auditContextService = {
     getContext: jest.fn(),
@@ -41,13 +48,19 @@ describe('UsersService individual lifecycle', () => {
   const authService = {
     logoutAll: jest.fn(),
   };
+  const permissionCacheService = {
+    rebuildUserPermissionCache: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     userProfileRepository.save.mockImplementation((user: UserProfile) => Promise.resolve(user));
+    userRoleRepository.create.mockImplementation((data: Partial<UserRole>) =>
+      Object.assign(new UserRole(), data)
+    );
+    userRoleRepository.save.mockImplementation((relation: UserRole) => Promise.resolve(relation));
 
     const repositoryEntities = [
-      Role,
       RoleModule,
       ModuleResource,
       RolePermission,
@@ -64,11 +77,12 @@ describe('UsersService individual lifecycle', () => {
         UsersService,
         { provide: getRepositoryToken(UserProfile), useValue: userProfileRepository },
         { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
+        { provide: getRepositoryToken(Role), useValue: roleRepository },
         ...repositoryEntities.map((entity) => ({
           provide: getRepositoryToken(entity),
           useValue: {},
         })),
-        { provide: PermissionCacheService, useValue: {} },
+        { provide: PermissionCacheService, useValue: permissionCacheService },
         { provide: AuditContextService, useValue: auditContextService },
         { provide: AuditEntityService, useValue: auditEntityService },
         { provide: NavigationService, useValue: {} },
@@ -154,6 +168,100 @@ describe('UsersService individual lifecycle', () => {
         id: user.id,
         active: false,
       })
+    );
+  });
+
+  it('previews role replacement without saving relations or rebuilding the cache', async () => {
+    const user = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      active: true,
+    });
+    userProfileRepository.findOne.mockResolvedValue(user);
+    userRoleRepository.find.mockResolvedValue([
+      Object.assign(new UserRole(), {
+        id: 'assignment-id',
+        user_id: user.id,
+        role_id: 'current-role',
+        active: true,
+      }),
+    ]);
+    roleRepository.find.mockResolvedValue([{ id: 'incoming-role' }]);
+
+    await expect(
+      service.getUserRolesImpact(user.id, { roleIds: ['incoming-role'] })
+    ).resolves.toMatchObject({
+      current: 1,
+      incoming: 1,
+      toAdd: 1,
+      toKeep: 0,
+      toDeactivate: 1,
+    });
+    expect(userRoleRepository.save).not.toHaveBeenCalled();
+    expect(permissionCacheService.rebuildUserPermissionCache).not.toHaveBeenCalled();
+  });
+
+  it('soft-deactivates only removed roles and keeps unchanged assignments active', async () => {
+    const user = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      active: true,
+    });
+    const removed = Object.assign(new UserRole(), {
+      id: 'removed-assignment',
+      user_id: user.id,
+      role_id: 'removed-role',
+      active: true,
+    });
+    const retained = Object.assign(new UserRole(), {
+      id: 'retained-assignment',
+      user_id: user.id,
+      role_id: 'retained-role',
+      active: true,
+    });
+    userProfileRepository.findOne.mockResolvedValue(user);
+    userRoleRepository.find.mockResolvedValue([removed, retained]);
+    roleRepository.find.mockResolvedValue([{ id: 'retained-role' }]);
+
+    await service.updateUserRoles(user.id, { roleIds: ['retained-role'] });
+
+    expect(userRoleRepository.save).toHaveBeenCalledTimes(1);
+    expect(userRoleRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: removed.id, active: false })
+    );
+    expect(retained.active).toBe(true);
+    expect(permissionCacheService.rebuildUserPermissionCache).toHaveBeenCalledWith(user.id);
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'BULK_RELATIONSHIP_REPLACED',
+        oldValues: { roleIds: ['removed-role', 'retained-role'] },
+        newValues: { roleIds: ['retained-role'] },
+      })
+    );
+  });
+
+  it('reactivates an existing user-role row instead of creating a duplicate', async () => {
+    const user = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      active: true,
+    });
+    const relation = Object.assign(new UserRole(), {
+      id: 'existing-assignment',
+      user_id: user.id,
+      role_id: 'role-id',
+      active: false,
+    });
+    userProfileRepository.findOne.mockResolvedValue(user);
+    roleRepository.findOne.mockResolvedValue({ id: 'role-id', active: true });
+    userRoleRepository.findOne.mockResolvedValue(relation);
+
+    await expect(service.assignRole(user.id, { roleId: 'role-id' })).resolves.toMatchObject({
+      id: relation.id,
+      active: true,
+    });
+    expect(userRoleRepository.create).not.toHaveBeenCalled();
+    expect(userRoleRepository.save).toHaveBeenCalledTimes(1);
+    expect(permissionCacheService.rebuildUserPermissionCache).toHaveBeenCalledWith(user.id);
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'USER_ROLE_REACTIVATED' })
     );
   });
 });

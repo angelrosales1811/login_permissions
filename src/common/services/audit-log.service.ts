@@ -15,25 +15,20 @@ export class AuditLogService {
   ) {}
 
   async record(event: AuditLogEvent): Promise<void> {
-    try {
-      const context = this.auditContextService.getContext();
+    const context = this.auditContextService.getContext();
 
-      const log = this.auditRepository.create({
-        userId: event.userId ?? context.userId ?? undefined,
+    const log = this.auditRepository.create({
+      userId: event.userId ?? context.userId ?? undefined,
+      moduleName: event.moduleName,
+      entityName: event.entityName,
+      recordId: event.recordId,
+      action: event.action,
+      oldValues: event.oldValues,
+      newValues: event.newValues,
+      ip: context.ip ?? undefined,
+      applicationId: event.applicationId ?? context.applicationId ?? undefined,
+    });
 
-        moduleName: event.moduleName,
-        entityName: event.entityName,
-        recordId: event.recordId,
-        action: event.action,
-        oldValues: event.oldValues,
-        newValues: event.newValues,
-        ip: context.ip ?? undefined,
-        applicationId: event.applicationId ?? context.applicationId ?? undefined,
-      });
-
-      await this.auditRepository.save(log);
-    } catch (error) {
-      console.error('[AUDIT_LOG_ERROR]', error);
-    }
+    await this.auditRepository.save(log);
   }
 }

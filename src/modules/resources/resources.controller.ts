@@ -1,11 +1,26 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { Permissions } from '../auth/decorators/permission.decorator';
@@ -17,13 +32,22 @@ import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceStatusDto } from './dto/update-resource-status.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
 
 @ApiTags('Resources')
 @ApiBearerAuth('JWT-auth')
 @Controller('resources')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ResourcesController {
-  constructor(private readonly resourcesService: ResourcesService) {}
+  constructor(
+    private readonly resourcesService: ResourcesService,
+    private readonly catalogRelationsService: CatalogRelationsService,
+    private readonly diagramBuilderService: DiagramBuilderService
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -232,5 +256,51 @@ export class ResourcesController {
   @Permissions('IAM', 'RESOURCES', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateResourceStatusDto) {
     return this.resourcesService.updateStatus(id, dto.active);
+  }
+
+  @Get(':id/relations')
+  @Permissions('IAM', 'RESOURCES', '444')
+  @ApiOperation({ summary: 'Consultar relaciones del recurso' })
+  @ApiParam({ name: 'id', description: 'UUID del recurso', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Relaciones del recurso obtenidas correctamente.',
+    type: CatalogRelationsResponseDto,
+    schema: { example: catalogRelationsExample('resource') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Recurso no encontrado.' })
+  getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getResourceRelations(id, filters);
+  }
+
+  @Get(':id/diagram')
+  @Permissions('IAM', 'RESOURCES', '444')
+  @ApiOperation({ summary: 'Obtener diagrama del recurso' })
+  @ApiParam({ name: 'id', description: 'UUID del recurso', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Diagrama del recurso obtenido correctamente.',
+    type: DiagramResponseDto,
+    schema: { example: diagramExample('resource') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Recurso no encontrado.' })
+  getDiagram(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.diagramBuilderService.buildResourceDiagram(id, filters);
   }
 }

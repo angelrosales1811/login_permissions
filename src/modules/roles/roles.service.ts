@@ -1,7 +1,12 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { PermissionCacheService } from '../permissions/permission-cache.service';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -24,7 +29,7 @@ import { UpdateRoleModulesDto } from './dto/update-role-modules.dto';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
-import { UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
+import { RolePermissionItemDto, UpdateRolePermissionsDto } from './dto/update-role-permissions.dto';
 
 import { AuditLogService } from '../../common/services/audit-log.service';
 
@@ -33,6 +38,11 @@ import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AssignRoleModuleDto } from './dto/assign-role-module.dto';
 import { AssignRolePermissionDto } from './dto/assign-role-permission.dto';
+import {
+  calculateRelationshipDiff,
+  createRelationshipImpactResponse,
+} from '../../common/utils/relationship-diff.util';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @Injectable()
 export class RolesService {
@@ -192,6 +202,14 @@ export class RolesService {
     return role;
   }
 
+  private async findActiveRoleOrThrow(id: string): Promise<Role> {
+    const role = await this.findOne(id);
+    if (!role.active) {
+      throw new NotFoundException(`Role ${id} not found or inactive`);
+    }
+    return role;
+  }
+
   async update(id: string, dto: UpdateRoleDto): Promise<Role> {
     const role = await this.findOne(id);
 
@@ -305,7 +323,7 @@ export class RolesService {
     roleId: string,
     dto: AssignRolePermissionDto
   ): Promise<RolePermission> {
-    await this.findOne(roleId);
+    await this.findActiveRoleOrThrow(roleId);
 
     const resource = await this.resourceRepository.findOne({
       where: {
@@ -316,6 +334,11 @@ export class RolesService {
 
     if (!resource) {
       throw new NotFoundException(`Resource ${dto.resourceId} not found`);
+    }
+    if (resource.application_id !== dto.applicationId) {
+      throw new BadRequestException(
+        `Application ${dto.applicationId} does not own resource ${dto.resourceId}`
+      );
     }
 
     const permission = await this.permissionRepository.findOne({
@@ -340,9 +363,24 @@ export class RolesService {
 
     if (existing) {
       if (existing.active) {
-        return existing;
+        if (
+          existing.permission_id === dto.permissionId &&
+          existing.application_id === dto.applicationId
+        ) {
+          return existing;
+        }
+        throw new ConflictException(
+          'An active role-resource relationship already exists; use the bulk replacement endpoint to change its permission'
+        );
       }
 
+      const oldValues = {
+        roleId,
+        resourceId: existing.resource_id,
+        permissionId: existing.permission_id,
+        applicationId: existing.application_id,
+        active: existing.active,
+      };
       existing.permission_id = dto.permissionId;
       existing.application_id = dto.applicationId;
       existing.active = true;
@@ -354,16 +392,16 @@ export class RolesService {
       await this.permissionCacheService.rebuildUsersByRole(roleId);
 
       await this.auditLogService.record({
-        action: AUDIT_ACTIONS.PERMISSION_REACTIVATED,
+        action: AUDIT_ACTIONS.ROLE_PERMISSION_REACTIVATED,
         moduleName: 'IAM',
         entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
-        recordId: roleId,
-        oldValues: {
-          resourceId: dto.resourceId,
-          active: false,
-        },
+        recordId: saved.id,
+        oldValues,
         newValues: {
+          roleId,
           resourceId: dto.resourceId,
+          permissionId: dto.permissionId,
+          applicationId: dto.applicationId,
           active: true,
         },
       });
@@ -386,14 +424,16 @@ export class RolesService {
     await this.permissionCacheService.rebuildUsersByRole(roleId);
 
     await this.auditLogService.record({
-      action: AUDIT_ACTIONS.PERMISSION_ASSIGN,
+      action: AUDIT_ACTIONS.ROLE_PERMISSION_ASSIGNED,
       moduleName: 'IAM',
       entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
-      recordId: roleId,
+      recordId: saved.id,
       oldValues: {},
       newValues: {
+        roleId,
         resourceId: dto.resourceId,
         permissionId: dto.permissionId,
+        applicationId: dto.applicationId,
         active: true,
       },
     });
@@ -418,6 +458,22 @@ export class RolesService {
     }
 
     const previousStatus = relation.active;
+    if (previousStatus === active) {
+      return relation;
+    }
+
+    if (active) {
+      const [role, resource, permission] = await Promise.all([
+        this.roleRepository.findOne({ where: { id: roleId, active: true } }),
+        this.resourceRepository.findOne({ where: { id: resourceId, active: true } }),
+        this.permissionRepository.findOne({
+          where: { id: relation.permission_id, active: true },
+        }),
+      ]);
+      if (!role || !resource || !permission) {
+        throw new NotFoundException('Role, resource or permission not found or inactive');
+      }
+    }
 
     relation.active = active;
 
@@ -430,20 +486,19 @@ export class RolesService {
     await this.permissionCacheService.rebuildUsersByRole(roleId);
 
     await this.auditLogService.record({
-      action: active ? AUDIT_ACTIONS.PERMISSION_REACTIVATED : AUDIT_ACTIONS.PERMISSION_DEACTIVATED,
-
+      action: active
+        ? AUDIT_ACTIONS.ROLE_PERMISSION_REACTIVATED
+        : AUDIT_ACTIONS.ROLE_PERMISSION_DEACTIVATED,
       moduleName: 'IAM',
-
       entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
-
-      recordId: roleId,
-
+      recordId: updated.id,
       oldValues: {
+        roleId,
         resourceId,
         active: previousStatus,
       },
-
       newValues: {
+        roleId,
         resourceId,
         active,
       },
@@ -452,125 +507,258 @@ export class RolesService {
     return updated;
   }
 
+  private async validateRolePermissionItems(items: RolePermissionItemDto[]): Promise<void> {
+    if (items.length === 0) {
+      return;
+    }
+
+    const resourceIds = [...new Set(items.map((item) => item.resourceId))];
+    const permissionIds = [...new Set(items.map((item) => item.permissionId))];
+    const [resources, permissions] = await Promise.all([
+      this.resourceRepository.find({
+        where: { id: In(resourceIds), active: true },
+      }),
+      this.permissionRepository.find({
+        where: { id: In(permissionIds), active: true },
+      }),
+    ]);
+    const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+    const permissionIdsFound = new Set(permissions.map((permission) => permission.id));
+
+    for (const item of items) {
+      const resource = resourceById.get(item.resourceId);
+      if (!resource) {
+        throw new NotFoundException(`Resource ${item.resourceId} not found or inactive`);
+      }
+      if (!permissionIdsFound.has(item.permissionId)) {
+        throw new NotFoundException(`Permission ${item.permissionId} not found or inactive`);
+      }
+      if (resource.application_id !== item.applicationId) {
+        throw new BadRequestException(
+          `Application ${item.applicationId} does not own resource ${item.resourceId}`
+        );
+      }
+    }
+  }
+
   /////////////////////////////////////////
 
   async updateRolePermissions(roleId: string, dto: UpdateRolePermissionsDto): Promise<void> {
-    await this.findOne(roleId);
-
-    if (!dto.permissions.length) {
-      throw new ConflictException('La matriz de permisos no puede quedar vacía');
-    }
-
-    const oldRelations = await this.rolePermissionRepository.find({
-      where: {
-        role_id: roleId,
-        active: true,
-      },
+    await this.findActiveRoleOrThrow(roleId);
+    const allRelations = await this.rolePermissionRepository.find({
+      where: { role_id: roleId },
     });
+    const currentRelations = allRelations.filter((relation) => relation.active);
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.resource_id),
+      dto.permissions.map((item) => item.resourceId),
+      'resource'
+    );
+    await this.validateRolePermissionItems(dto.permissions);
 
-    const oldValues = oldRelations.map((x) => ({
-      resource_id: x.resource_id,
-      permission_id: x.permission_id,
-      application_id: x.application_id,
-    }));
-
+    const relationByResource = new Map(
+      allRelations.map((relation) => [relation.resource_id, relation])
+    );
+    const incomingByResource = new Map(dto.permissions.map((item) => [item.resourceId, item]));
     const context = this.auditContextService.getContext();
+    let changed = false;
 
-    for (const item of dto.permissions) {
-      const resource = await this.resourceRepository.findOne({
-        where: {
-          id: item.resourceId,
-          active: true,
-        },
-      });
-
-      if (!resource) {
-        throw new NotFoundException(`Resource ${item.resourceId} not found`);
+    for (const resourceId of diff.toDeactivate) {
+      const relation = relationByResource.get(resourceId);
+      if (!relation) {
+        throw new Error(`Missing role-permission relation for resource ${resourceId}`);
       }
-
-      const permission = await this.permissionRepository.findOne({
-        where: {
-          id: item.permissionId,
-          active: true,
-        },
-      });
-
-      if (!permission) {
-        throw new NotFoundException(`Permission ${item.permissionId} not found`);
-      }
-    }
-
-    const currentPermissions = await this.rolePermissionRepository.find({
-      where: {
-        role_id: roleId,
-        active: true,
-      },
-    });
-
-    for (const relation of currentPermissions) {
+      const oldValues = {
+        resourceId,
+        permissionId: relation.permission_id,
+        applicationId: relation.application_id,
+        active: relation.active,
+      };
       relation.active = false;
-
       this.auditEntityService.applyUpdateAudit(relation, context);
-
       await this.rolePermissionRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.ROLE_PERMISSION_DEACTIVATED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
+        recordId: relation.id,
+        oldValues: { roleId, ...oldValues },
+        newValues: { roleId, ...oldValues, active: false },
+      });
+      changed = true;
     }
 
-    for (const item of dto.permissions) {
-      const exists = await this.rolePermissionRepository.findOne({
-        where: {
+    for (const resourceId of diff.toAdd) {
+      const item = incomingByResource.get(resourceId);
+      if (!item) {
+        throw new Error(`Missing incoming permission for resource ${resourceId}`);
+      }
+      const existing = relationByResource.get(resourceId);
+      if (existing) {
+        const oldValues = {
+          resourceId,
+          permissionId: existing.permission_id,
+          applicationId: existing.application_id,
+          active: existing.active,
+        };
+        existing.permission_id = item.permissionId;
+        existing.application_id = item.applicationId;
+        existing.active = true;
+        this.auditEntityService.applyUpdateAudit(existing, context);
+        const saved = await this.rolePermissionRepository.save(existing);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_PERMISSION_REACTIVATED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
+          recordId: saved.id,
+          oldValues: { roleId, ...oldValues },
+          newValues: {
+            roleId,
+            resourceId,
+            permissionId: item.permissionId,
+            applicationId: item.applicationId,
+            active: true,
+          },
+        });
+      } else {
+        const relation = this.rolePermissionRepository.create({
           role_id: roleId,
-          resource_id: item.resourceId,
-        },
-      });
+          resource_id: resourceId,
+          permission_id: item.permissionId,
+          application_id: item.applicationId,
+          active: true,
+        });
+        this.auditEntityService.applyCreationAudit(relation, context);
+        const saved = await this.rolePermissionRepository.save(relation);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_PERMISSION_ASSIGNED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
+          recordId: saved.id,
+          oldValues: {},
+          newValues: {
+            roleId,
+            resourceId,
+            permissionId: item.permissionId,
+            applicationId: item.applicationId,
+            active: true,
+          },
+        });
+      }
+      changed = true;
+    }
 
-      if (exists) {
-        exists.permission_id = item.permissionId;
-
-        exists.application_id = item.applicationId;
-
-        exists.active = true;
-
-        this.auditEntityService.applyUpdateAudit(exists, context);
-
-        await this.rolePermissionRepository.save(exists);
-
+    const changedPermissions: Array<{ resourceId: string; permissionId: string }> = [];
+    for (const resourceId of diff.toKeep) {
+      const relation = relationByResource.get(resourceId);
+      const item = incomingByResource.get(resourceId);
+      if (!relation || !item) {
+        throw new Error(`Missing retained role-permission relation for resource ${resourceId}`);
+      }
+      if (
+        relation.permission_id === item.permissionId &&
+        relation.application_id === item.applicationId
+      ) {
         continue;
       }
-
-      const relation = this.rolePermissionRepository.create({
-        role_id: roleId,
-        resource_id: item.resourceId,
-        permission_id: item.permissionId,
-        application_id: item.applicationId,
+      const oldValues = {
+        roleId,
+        resourceId,
+        permissionId: relation.permission_id,
+        applicationId: relation.application_id,
         active: true,
-      });
-
-      this.auditEntityService.applyCreationAudit(relation, context);
-
+      };
+      relation.permission_id = item.permissionId;
+      relation.application_id = item.applicationId;
+      this.auditEntityService.applyUpdateAudit(relation, context);
       await this.rolePermissionRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.ROLE_PERMISSION_ASSIGNED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
+        recordId: relation.id,
+        oldValues,
+        newValues: {
+          roleId,
+          resourceId,
+          permissionId: item.permissionId,
+          applicationId: item.applicationId,
+          active: true,
+        },
+      });
+      changedPermissions.push({ resourceId, permissionId: item.permissionId });
+      changed = true;
     }
 
-    await this.permissionCacheService.rebuildUsersByRole(roleId);
+    if (changed) {
+      await this.permissionCacheService.rebuildUsersByRole(roleId);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.BULK_RELATIONSHIP_REPLACED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
+        recordId: roleId,
+        oldValues: {
+          permissions: currentRelations.map((relation) => ({
+            resourceId: relation.resource_id,
+            permissionId: relation.permission_id,
+            applicationId: relation.application_id,
+          })),
+        },
+        newValues: { permissions: dto.permissions },
+      });
+    }
+  }
 
-    await this.auditLogService.record({
-      action: AUDIT_ACTIONS.PERMISSION_ASSIGN,
-
-      moduleName: 'IAM',
-
-      entityName: AUDIT_ENTITIES.ROLE_PERMISSION,
-
-      recordId: roleId,
-
-      oldValues: {
-        permissions: oldValues,
-        totalPermissions: oldValues.length,
-      },
-
-      newValues: {
-        permissions: dto.permissions,
-        totalPermissions: dto.permissions.length,
-      },
+  async getRolePermissionsImpact(
+    roleId: string,
+    dto: UpdateRolePermissionsDto
+  ): Promise<RelationshipImpactResponseDto> {
+    await this.findActiveRoleOrThrow(roleId);
+    const currentRelations = await this.rolePermissionRepository.find({
+      where: { role_id: roleId, active: true },
     });
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.resource_id),
+      dto.permissions.map((item) => item.resourceId),
+      'resource'
+    );
+    await this.validateRolePermissionItems(dto.permissions);
+
+    const impact = createRelationshipImpactResponse(
+      diff,
+      'role_permission',
+      'permisos del rol',
+      (resourceId) => [roleId, resourceId],
+      'El cambio altera los permisos efectivos del rol y actualizará únicamente su caché de usuarios.'
+    );
+    const currentByResource = new Map(
+      currentRelations.map((relation) => [relation.resource_id, relation])
+    );
+    const incomingByResource = new Map(dto.permissions.map((item) => [item.resourceId, item]));
+    const changedPermissions = diff.toKeep.filter((resourceId) => {
+      const current = currentByResource.get(resourceId);
+      const incoming = incomingByResource.get(resourceId);
+      return (
+        current &&
+        incoming &&
+        (current.permission_id !== incoming.permissionId ||
+          current.application_id !== incoming.applicationId)
+      );
+    });
+    if (changedPermissions.length) {
+      impact.warnings.push(
+        `${changedPermissions.length} relaciones existentes conservarán su recurso y actualizarán el permiso asociado.`
+      );
+      impact.affectedEntities.push(
+        ...changedPermissions.map((resourceId) => ({
+          relation_type: 'role_permission',
+          entity_ids: [roleId, resourceId],
+          action: 'update' as const,
+        }))
+      );
+    }
+
+    return impact;
   }
 
   async getRoleModules(roleId: string, query?: CatalogFilterDto): Promise<RoleModule[]> {
@@ -593,7 +781,7 @@ export class RolesService {
   }
 
   async assignRoleModule(roleId: string, dto: AssignRoleModuleDto): Promise<RoleModule> {
-    await this.findOne(roleId);
+    await this.findActiveRoleOrThrow(roleId);
 
     const module = await this.moduleRepository.findOne({
       where: {
@@ -620,6 +808,13 @@ export class RolesService {
         return existing;
       }
 
+      const oldValues = {
+        roleId,
+        moduleId: dto.moduleId,
+        applicationId: existing.application_id,
+        active: false,
+      };
+      existing.application_id = module.application_id;
       existing.active = true;
 
       this.auditEntityService.applyUpdateAudit(existing, context);
@@ -629,16 +824,15 @@ export class RolesService {
       await this.permissionCacheService.rebuildUsersByRole(roleId);
 
       await this.auditLogService.record({
-        action: AUDIT_ACTIONS.MODULE_REACTIVATED,
+        action: AUDIT_ACTIONS.ROLE_MODULE_REACTIVATED,
         moduleName: 'IAM',
         entityName: AUDIT_ENTITIES.ROLE_MODULE,
-        recordId: roleId,
-        oldValues: {
-          moduleId: dto.moduleId,
-          active: false,
-        },
+        recordId: saved.id,
+        oldValues,
         newValues: {
+          roleId,
           moduleId: dto.moduleId,
+          applicationId: module.application_id,
           active: true,
         },
       });
@@ -660,13 +854,15 @@ export class RolesService {
     await this.permissionCacheService.rebuildUsersByRole(roleId);
 
     await this.auditLogService.record({
-      action: AUDIT_ACTIONS.MODULE_ASSIGN,
+      action: AUDIT_ACTIONS.ROLE_MODULE_ASSIGNED,
       moduleName: 'IAM',
       entityName: AUDIT_ENTITIES.ROLE_MODULE,
-      recordId: roleId,
+      recordId: saved.id,
       oldValues: {},
       newValues: {
+        roleId,
         moduleId: dto.moduleId,
+        applicationId: module.application_id,
         active: true,
       },
     });
@@ -691,6 +887,25 @@ export class RolesService {
     }
 
     const previousStatus = relation.active;
+    if (previousStatus === active) {
+      return relation;
+    }
+
+    let activeModule: ModuleEntity | null = null;
+    if (active) {
+      const [role, module] = await Promise.all([
+        this.roleRepository.findOne({ where: { id: roleId, active: true } }),
+        this.moduleRepository.findOne({ where: { id: moduleId, active: true } }),
+      ]);
+      if (!role || !module) {
+        throw new NotFoundException('Role or module not found or inactive');
+      }
+      activeModule = module;
+    }
+
+    if (activeModule) {
+      relation.application_id = activeModule.application_id;
+    }
 
     relation.active = active;
 
@@ -703,20 +918,19 @@ export class RolesService {
     await this.permissionCacheService.rebuildUsersByRole(roleId);
 
     await this.auditLogService.record({
-      action: active ? AUDIT_ACTIONS.MODULE_REACTIVATED : AUDIT_ACTIONS.MODULE_DEACTIVATED,
-
+      action: active
+        ? AUDIT_ACTIONS.ROLE_MODULE_REACTIVATED
+        : AUDIT_ACTIONS.ROLE_MODULE_DEACTIVATED,
       moduleName: 'IAM',
-
       entityName: AUDIT_ENTITIES.ROLE_MODULE,
-
-      recordId: roleId,
-
+      recordId: updated.id,
       oldValues: {
+        roleId,
         moduleId,
         active: previousStatus,
       },
-
       newValues: {
+        roleId,
         moduleId,
         active,
       },
@@ -726,105 +940,148 @@ export class RolesService {
   }
 
   async updateRoleModules(roleId: string, dto: UpdateRoleModulesDto): Promise<void> {
-    await this.findOne(roleId);
-
-    const oldRelations = await this.roleModuleRepository.find({
-      where: {
-        role_id: roleId,
-        active: true,
-      },
+    await this.findActiveRoleOrThrow(roleId);
+    const allRelations = await this.roleModuleRepository.find({
+      where: { role_id: roleId },
     });
+    const currentRelations = allRelations.filter((relation) => relation.active);
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.module_id),
+      dto.moduleIds,
+      'module'
+    );
+    const modules = diff.incoming.length
+      ? await this.moduleRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (modules.length !== diff.incoming.length) {
+      const activeModuleIds = new Set(modules.map((module) => module.id));
+      const missingModuleId = diff.incoming.find((moduleId) => !activeModuleIds.has(moduleId));
+      throw new NotFoundException(`Module ${missingModuleId} not found or inactive`);
+    }
 
-    const oldValues = oldRelations.map((x) => ({
-      module_id: x.module_id,
-      application_id: x.application_id,
-    }));
-
+    const moduleById = new Map(modules.map((module) => [module.id, module]));
+    const relationByModuleId = new Map(
+      allRelations.map((relation) => [relation.module_id, relation])
+    );
     const context = this.auditContextService.getContext();
 
-    for (const moduleId of dto.moduleIds) {
-      const module = await this.moduleRepository.findOne({
-        where: {
-          id: moduleId,
-          active: true,
-        },
-      });
-
-      if (!module) {
-        throw new NotFoundException(`Module ${moduleId} not found`);
+    for (const moduleId of diff.toDeactivate) {
+      const relation = relationByModuleId.get(moduleId);
+      if (!relation) {
+        throw new Error(`Missing role-module relation for module ${moduleId}`);
       }
-    }
-
-    const currentModules = await this.roleModuleRepository.find({
-      where: {
-        role_id: roleId,
-        active: true,
-      },
-    });
-
-    for (const relation of currentModules) {
+      const oldValues = { roleId, moduleId, active: relation.active };
       relation.active = false;
-
       this.auditEntityService.applyUpdateAudit(relation, context);
-
-      await this.roleModuleRepository.save(relation);
+      const saved = await this.roleModuleRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.ROLE_MODULE_DEACTIVATED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_MODULE,
+        recordId: saved.id,
+        oldValues,
+        newValues: { roleId, moduleId, active: false },
+      });
     }
 
-    for (const moduleId of dto.moduleIds) {
-      const module = await this.moduleRepository.findOne({
-        where: { id: moduleId },
-      });
-
-      const exists = await this.roleModuleRepository.findOne({
-        where: {
+    for (const moduleId of diff.toAdd) {
+      const existing = relationByModuleId.get(moduleId);
+      const module = moduleById.get(moduleId);
+      if (!module) {
+        throw new Error(`Missing validated module ${moduleId}`);
+      }
+      if (existing) {
+        const oldValues = {
+          roleId,
+          moduleId,
+          applicationId: existing.application_id,
+          active: existing.active,
+        };
+        existing.application_id = module.application_id;
+        existing.active = true;
+        this.auditEntityService.applyUpdateAudit(existing, context);
+        const saved = await this.roleModuleRepository.save(existing);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_MODULE_REACTIVATED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_MODULE,
+          recordId: saved.id,
+          oldValues,
+          newValues: {
+            roleId,
+            moduleId,
+            applicationId: module.application_id,
+            active: true,
+          },
+        });
+      } else {
+        const relation = this.roleModuleRepository.create({
           role_id: roleId,
           module_id: moduleId,
-        },
-      });
-
-      if (exists) {
-        exists.active = true;
-
-        this.auditEntityService.applyUpdateAudit(exists, context);
-
-        await this.roleModuleRepository.save(exists);
-
-        continue;
+          application_id: module.application_id,
+          active: true,
+        });
+        this.auditEntityService.applyCreationAudit(relation, context);
+        const saved = await this.roleModuleRepository.save(relation);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_MODULE_ASSIGNED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_MODULE,
+          recordId: saved.id,
+          oldValues: {},
+          newValues: { roleId, moduleId, active: true },
+        });
       }
-
-      const relation = this.roleModuleRepository.create({
-        role_id: roleId,
-        module_id: moduleId,
-        application_id: module?.application_id,
-        active: true,
-      });
-
-      this.auditEntityService.applyCreationAudit(relation, context);
-
-      await this.roleModuleRepository.save(relation);
     }
 
-    await this.permissionCacheService.rebuildUsersByRole(roleId);
+    if (diff.toAdd.length > 0 || diff.toDeactivate.length > 0) {
+      await this.permissionCacheService.rebuildUsersByRole(roleId);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.BULK_RELATIONSHIP_REPLACED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_MODULE,
+        recordId: roleId,
+        oldValues: {
+          moduleIds: currentRelations.map((relation) => relation.module_id),
+        },
+        newValues: { moduleIds: diff.incoming },
+      });
+    }
+  }
 
-    await this.auditLogService.record({
-      action: AUDIT_ACTIONS.MODULE_ASSIGN,
-
-      moduleName: 'IAM',
-
-      entityName: AUDIT_ENTITIES.ROLE_MODULE,
-
-      recordId: roleId,
-
-      oldValues: {
-        modules: oldValues,
-        totalModules: oldValues.length,
-      },
-
-      newValues: {
-        moduleIds: dto.moduleIds,
-        totalModules: dto.moduleIds.length,
-      },
+  async getRoleModulesImpact(
+    roleId: string,
+    dto: UpdateRoleModulesDto
+  ): Promise<RelationshipImpactResponseDto> {
+    await this.findActiveRoleOrThrow(roleId);
+    const currentRelations = await this.roleModuleRepository.find({
+      where: { role_id: roleId, active: true },
     });
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.module_id),
+      dto.moduleIds,
+      'module'
+    );
+    const modules = diff.incoming.length
+      ? await this.moduleRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (modules.length !== diff.incoming.length) {
+      const activeModuleIds = new Set(modules.map((module) => module.id));
+      const missingModuleId = diff.incoming.find((moduleId) => !activeModuleIds.has(moduleId));
+      throw new NotFoundException(`Module ${missingModuleId} not found or inactive`);
+    }
+
+    return createRelationshipImpactResponse(
+      diff,
+      'role_module',
+      'módulos del rol',
+      (moduleId) => [roleId, moduleId],
+      'El cambio altera los módulos efectivos del rol y actualizará únicamente su caché de usuarios.'
+    );
   }
 
   async getPermissionMatrix(): Promise<PermissionMatrixResponseDto[]> {

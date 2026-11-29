@@ -15,6 +15,8 @@ import { AuditLog } from '../audit/entities/audit-log.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
 import { RolePermission } from '../roles/entities/role-permission.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
+import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
+import { MenusCatalogController } from './menus-catalog.controller';
 
 @Module({
   imports: [
@@ -30,8 +32,9 @@ import { UserRole } from '../roles/entities/user-role.entity';
       AuditLog,
       RoleModule,
     ]),
+    CatalogInsightsModule,
   ],
-  controllers: [NavigationController],
+  controllers: [NavigationController, MenusCatalogController],
   providers: [NavigationService],
   exports: [NavigationService],
 })

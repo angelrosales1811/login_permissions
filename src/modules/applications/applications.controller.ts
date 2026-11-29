@@ -1,12 +1,27 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -20,13 +35,27 @@ import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import {
+  catalogRelationsExample,
+  catalogUsersExample,
+  diagramExample,
+} from '../../common/dto/catalog-api-examples';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { CatalogUsersResponseDto } from '../../common/dto/catalog-users-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
 
 @ApiTags('Applications')
 @ApiBearerAuth('JWT-auth')
 @Controller('applications')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ApplicationsController {
-  constructor(private readonly applicationsService: ApplicationsService) {}
+  constructor(
+    private readonly applicationsService: ApplicationsService,
+    private readonly catalogRelationsService: CatalogRelationsService,
+    private readonly diagramBuilderService: DiagramBuilderService
+  ) {}
 
   @Post()
   @Permissions('IAM', 'APPLICATIONS', '755')
@@ -235,5 +264,74 @@ export class ApplicationsController {
   })
   updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
     return this.applicationsService.updateStatus(id, dto.active);
+  }
+
+  @Get(':id/relations')
+  @Permissions('IAM', 'APPLICATIONS', '444')
+  @ApiOperation({ summary: 'Consultar relaciones de la aplicación' })
+  @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Relaciones de la aplicación obtenidas correctamente.',
+    type: CatalogRelationsResponseDto,
+    schema: { example: catalogRelationsExample('application') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Aplicación no encontrada.' })
+  getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getApplicationRelations(id, filters);
+  }
+
+  @Get(':id/users')
+  @Permissions('IAM', 'APPLICATIONS', '444')
+  @ApiOperation({ summary: 'Consultar usuarios relacionados con la aplicación' })
+  @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye usuarios y relaciones inactivos.',
+  })
+  @ApiOkResponse({
+    description: 'Usuarios relacionados con la aplicación.',
+    type: CatalogUsersResponseDto,
+    schema: { example: catalogUsersExample('application') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Aplicación no encontrada.' })
+  getRelatedUsers(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getApplicationUsers(id, filters);
+  }
+
+  @Get(':id/diagram')
+  @Permissions('IAM', 'APPLICATIONS', '444')
+  @ApiOperation({ summary: 'Obtener diagrama de la aplicación' })
+  @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Diagrama de la aplicación obtenido correctamente.',
+    type: DiagramResponseDto,
+    schema: { example: diagramExample('application') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Aplicación no encontrada.' })
+  getDiagram(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.diagramBuilderService.buildApplicationDiagram(id, filters);
   }
 }

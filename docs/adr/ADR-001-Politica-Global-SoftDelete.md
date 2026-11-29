@@ -33,6 +33,12 @@ El alcance incluye:
 - ModuleResources
 - Sessions
 
+Las relaciones funcionales también forman parte de esta política. En
+particular, `UserRoles`, `RoleModules`, `RolePermissions`, `ModuleResources` y
+`MenuPermissions` conservan una fila histórica por clave de relación. No se
+eliminan ni se vuelven a crear para cambiar su vigencia; se actualiza
+`active:boolean` y su auditoría.
+
 `active = true` indica que la entidad está activa; `active = false` indica que está desactivada. La desactivación conserva el registro y sus referencias.
 
 `DELETE` no forma parte de la API pública. La eliminación física de entidades incluidas en este alcance solo podrá realizarse mediante procesos administrativos excepcionales, controlados y fuera de la API pública. Esos procesos deben contar con autorización, justificación documentada y evidencia auditable; no constituyen una operación ordinaria de gestión.
@@ -70,6 +76,11 @@ La política uniforme:
 - Cambiar `active` no elimina relaciones ni historial.
 - La eliminación física excepcional debe ejecutarse fuera de la API pública y no debe implementarse como endpoint `DELETE`.
 - Los cambios de estado deben respetar los controles de autorización y auditoría aplicables.
+- Las asignaciones incrementales deben ser idempotentes y no crear una segunda
+  fila para una clave de relación existente.
+- Los `PUT` de reemplazo son compatibles como contrato de estado final, pero
+  deben aplicar diferencias y desactivar lógicamente solo las relaciones
+  omitidas. Las consultas de impacto son previas y no modifican datos.
 
 ## Convención de endpoints
 
@@ -88,6 +99,11 @@ El cuerpo de la solicitud contiene el booleano `active`:
 - El endpoint cambia el estado y no elimina físicamente el registro.
 - No se exponen endpoints `DELETE` en la API pública para las entidades de este ADR.
 
+Para relaciones anidadas se conserva la clave de negocio de la asociación,
+como `PATCH /roles/:id/modules/:moduleId/status` o
+`PATCH /users/:id/roles/:roleId/status`. En RolePermissions, la ruta existente
+usa `resourceId`, que identifica la relación por rol y recurso.
+
 ## Relación con GAP-005
 
 GAP-005 identifica que la convención de soft delete mediante `PATCH .../status` no estaba documentada uniformemente, incluso para asignaciones. Este ADR establece `active:boolean` y `PATCH /:id/status` como estándar global y resuelve el hallazgo.
@@ -95,3 +111,10 @@ GAP-005 identifica que la convención de soft delete mediante `PATCH .../status`
 ## Relación con GAP-006
 
 GAP-006 pregunta si la ausencia de `DELETE` para Menus, MenuItems y MenuPermissions debe mantenerse para preservar la auditoría y la navegación histórica. Este ADR confirma que esa ausencia es intencional: dichos recursos siguen la política global y no exponen eliminación física mediante la API pública. El hallazgo queda resuelto; cualquier eliminación física excepcional queda restringida a procesos administrativos fuera de la API pública.
+
+## Relación con FASE 0.3
+
+FASE 0.3 implementa operaciones incrementales, reactivación y reemplazo
+diferencial para relaciones RBAC sin alterar esta decisión. Los endpoints
+`POST .../impact` son de solo lectura y los `PUT` conservados desactivan
+relaciones omitidas mediante `active=false`; ninguno expone eliminación física.

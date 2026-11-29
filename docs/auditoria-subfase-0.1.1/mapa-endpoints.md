@@ -11,6 +11,9 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | GET | `/applications/:id` | `IAM/APPLICATIONS/444` |
 | PATCH | `/applications/:id` | `IAM/APPLICATIONS/644` |
 | PATCH | `/applications/:id/status` | `IAM/APPLICATIONS/777` |
+| GET | `/applications/:id/relations` | `IAM/APPLICATIONS/444` |
+| GET | `/applications/:id/users` | `IAM/APPLICATIONS/444` |
+| GET | `/applications/:id/diagram` | `IAM/APPLICATIONS/444` |
 
 ## Roles
 
@@ -27,10 +30,15 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | POST | `/roles/:id/permissions` | `IAM/ROLES/644` |
 | PATCH | `/roles/:id/permissions/:resourceId/status` | `IAM/ROLES/777` |
 | PUT | `/roles/:id/permissions` | `IAM/ROLES/644` |
+| POST | `/roles/:id/permissions/impact` | `IAM/ROLES/644` |
 | GET | `/roles/:id/modules` | `IAM/ROLES/444` |
 | POST | `/roles/:id/modules` | `IAM/ROLES/644` |
 | PATCH | `/roles/:id/modules/:moduleId/status` | `IAM/ROLES/777` |
 | PUT | `/roles/:id/modules` | `IAM/ROLES/644` |
+| POST | `/roles/:id/modules/impact` | `IAM/ROLES/644` |
+| GET | `/roles/:id/relations` | `IAM/ROLES/444` |
+| GET | `/roles/:id/users` | `IAM/ROLES/444` |
+| GET | `/roles/:id/diagram` | `IAM/ROLES/444` |
 
 ## Modules
 
@@ -43,8 +51,11 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | POST | `/modules/:id/resources` | `IAM/MODULES/755` |
 | PATCH | `/modules/:id/resources/:resourceId/status` | `IAM/MODULES/777` |
 | PUT | `/modules/:id/resources` | `IAM/MODULES/644` |
+| POST | `/modules/:id/resources/impact` | `IAM/MODULES/644` |
 | PATCH | `/modules/:id` | `IAM/MODULES/644` |
 | PATCH | `/modules/:id/status` | `IAM/MODULES/777` |
+| GET | `/modules/:id/relations` | `IAM/MODULES/444` |
+| GET | `/modules/:id/diagram` | `IAM/MODULES/444` |
 
 ## Resources
 
@@ -55,6 +66,8 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | GET | `/resources/:id` | `IAM/RESOURCES/444` |
 | PATCH | `/resources/:id` | `IAM/RESOURCES/644` |
 | PATCH | `/resources/:id/status` | `IAM/RESOURCES/777` |
+| GET | `/resources/:id/relations` | `IAM/RESOURCES/444` |
+| GET | `/resources/:id/diagram` | `IAM/RESOURCES/444` |
 
 ## Permissions
 
@@ -69,6 +82,7 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | PATCH | `/permissions/:id/status` | `IAM/PERMISSIONS/777` |
 | POST | `/permissions/cache/rebuild-user/:userId` | `IAM/PERMISSIONS/777` |
 | POST | `/permissions/cache/rebuild-all` | `IAM/PERMISSIONS/777` |
+| GET | `/permissions/:id/relations` | `IAM/PERMISSIONS/444` |
 
 ## Menus y MenuItems
 
@@ -89,6 +103,17 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | PATCH | `/navigation/menu-items/:id/status` | `IAM/NAVIGATION/777` |
 | PUT | `/navigation/menu-items/:id/permissions` | `IAM/NAVIGATION/644` |
 | PATCH | `/navigation/menu-permissions/:id/status` | `IAM/NAVIGATION/777` |
+
+### Consultas y permisos top-level de Menus
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/menus/:id/relations` | `IAM/NAVIGATION/444` |
+| GET | `/menus/:id/users` | `IAM/NAVIGATION/444` |
+| GET | `/menus/:id/diagram` | `IAM/NAVIGATION/444` |
+| POST | `/menus/:id/permissions` | `IAM/NAVIGATION/644` |
+| PATCH | `/menus/:id/permissions/:permissionId/status` | `IAM/NAVIGATION/777` |
+| POST | `/menus/:id/permissions/impact` | `IAM/NAVIGATION/644` |
 
 ## Navegación especializada
 
@@ -119,8 +144,16 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | POST | `/users/:id/roles` | `IAM/USERS/644` |
 | PATCH | `/users/:id/roles/:roleId/status` | `IAM/USERS/777` |
 | PUT | `/users/:id/roles` | `IAM/USERS/644` |
+| POST | `/users/:id/roles/impact` | `IAM/USERS/644` |
 
 `POST /users` queda reservado al aprovisionamiento administrativo futuro; el flujo actual crea usuarios durante la autenticación. No existe `DELETE /users/:id`; la baja se realiza mediante `PATCH /users/:id/status`.
+
+Las rutas de consulta aceptan `?includeInactive=true`; por defecto excluyen registros y asociaciones inactivos. La lista completa de rutas transversales y el comportamiento de diagramación se documentan en `docs/roadmap-arquitectonico.md`.
+
+Los cinco endpoints `POST .../impact` de reemplazo son de solo lectura y
+calculan el impacto antes de los `PUT`. Los `PUT` aplican diferencias y
+desactivan lógicamente solo las relaciones omitidas; ningún endpoint `DELETE`
+se agrega para estas asociaciones.
 
 ## Sessions
 

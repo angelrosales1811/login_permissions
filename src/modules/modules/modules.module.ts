@@ -9,11 +9,13 @@ import { ResourcesModule } from '../resources/resources.module';
 import { ModuleResource } from './entities/module-resource.entity';
 import { Module as ModuleEntity } from './entities/module.entity';
 import { RoleModule } from './entities/role-module.entity';
+import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([ModuleEntity, ModuleResource, RoleModule, Resource]),
     ResourcesModule,
+    CatalogInsightsModule,
   ],
   controllers: [ModulesController],
   providers: [ModulesService],

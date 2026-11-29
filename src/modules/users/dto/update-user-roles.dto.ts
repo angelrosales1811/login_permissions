@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ArrayNotEmpty, IsArray, IsUUID } from 'class-validator';
+import { IsArray, IsUUID } from 'class-validator';
 
 export class UpdateUserRolesDto {
   @ApiProperty({
@@ -65,7 +65,6 @@ export class UpdateUserRolesDto {
     example: ['676ba779-7c0e-406e-bfbf-ddacee9a769c', '12a8262a-4a6a-46cd-b602-790b05c7009b'],
   })
   @IsArray()
-  @ArrayNotEmpty()
   @IsUUID('4', { each: true })
   roleIds!: string[];
 }

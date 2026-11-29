@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
   NotImplementedException,
   Param,
   ParseUUIDPipe,
@@ -15,6 +17,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -22,6 +25,7 @@ import {
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Permissions } from '../auth/decorators/permission.decorator';
 import { AuthService } from '../auth/auth.service';
@@ -39,6 +43,7 @@ import { UpdateUserRoleStatusDto } from './dto/update-user-role-status.dto';
 import { NavigationService } from '../navigation/navigation.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from './users.service';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT-auth')
@@ -245,7 +250,10 @@ export class UsersController {
   @ApiParam({
     name: 'id',
     description: 'UUID del usuario',
+    format: 'uuid',
   })
+  @ApiBody({ type: AssignUserRoleDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Sesiones del usuario obtenidas correctamente',
@@ -496,12 +504,10 @@ export class UsersController {
     status: 404,
     description: 'Usuario o rol no encontrado',
   })
-  @ApiResponse({
-    status: 409,
-    description: 'El rol ya se encuentra asignado',
-  })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'USERS', '644')
-  assignRole(@Param('id') id: string, @Body() dto: AssignUserRoleDto) {
+  assignRole(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignUserRoleDto) {
     return this.usersService.assignRole(id, dto);
   }
 
@@ -531,18 +537,41 @@ export class UsersController {
   @ApiParam({
     name: 'roleId',
     description: 'UUID del rol',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateUserRoleStatusDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Estado actualizado correctamente',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'USERS', '777')
   updateUserRoleStatus(
-    @Param('id') id: string,
-    @Param('roleId') roleId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('roleId', ParseUUIDPipe) roleId: string,
     @Body() dto: UpdateUserRoleStatusDto
   ) {
     return this.usersService.updateUserRoleStatus(id, roleId, dto.active);
+  }
+
+  @Post(':id/roles/impact')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Previsualizar el impacto de reemplazar los roles del usuario',
+    description: 'Calcula las diferencias sin modificar relaciones ni cachés.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del usuario', format: 'uuid' })
+  @ApiBody({ type: UpdateUserRolesDto })
+  @ApiOkResponse({ description: 'Impacto calculado.', type: RelationshipImpactResponseDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Usuario o rol no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @Permissions('IAM', 'USERS', '644')
+  getUserRolesImpact(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserRolesDto) {
+    return this.usersService.getUserRolesImpact(id, dto);
   }
 
   @Put(':id/roles')
@@ -582,7 +611,10 @@ export class UsersController {
   @ApiParam({
     name: 'id',
     description: 'UUID del usuario',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateUserRolesDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Roles actualizados correctamente',
@@ -596,6 +628,7 @@ export class UsersController {
     status: 404,
     description: 'Usuario o rol no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiResponse({
     status: 403,
     description: 'Permisos insuficientes',

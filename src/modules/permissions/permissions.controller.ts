@@ -1,11 +1,26 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { Permissions } from '../auth/decorators/permission.decorator';
@@ -20,13 +35,19 @@ import { EffectivePermissionsResponseDto } from './dto/effective-permissions-res
 import { UpdatePermissionStatusDto } from './dto/update-permission-status.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { PermissionsService } from './permissions.service';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { catalogRelationsExample } from '../../common/dto/catalog-api-examples';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
 
 @ApiTags('Permissions')
 @ApiBearerAuth('JWT-auth')
 @Controller('permissions')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class PermissionsController {
-  constructor(private readonly permissionsService: PermissionsService) {}
+  constructor(
+    private readonly permissionsService: PermissionsService,
+    private readonly catalogRelationsService: CatalogRelationsService
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -344,5 +365,28 @@ export class PermissionsController {
   @Permissions('IAM', 'PERMISSIONS', '777')
   rebuildAllCaches() {
     return this.permissionsService.rebuildAllCaches();
+  }
+
+  @Get(':id/relations')
+  @Permissions('IAM', 'PERMISSIONS', '444')
+  @ApiOperation({ summary: 'Consultar relaciones del permiso' })
+  @ApiParam({ name: 'id', description: 'UUID del permiso', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Relaciones del permiso obtenidas correctamente.',
+    type: CatalogRelationsResponseDto,
+    schema: { example: catalogRelationsExample('permission') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Permiso no encontrado.' })
+  getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getPermissionRelations(id, filters);
   }
 }

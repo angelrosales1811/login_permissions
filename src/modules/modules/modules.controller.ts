@@ -1,12 +1,31 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
 import { Permissions } from '../auth/decorators/permission.decorator';
@@ -22,13 +41,23 @@ import { CreateModuleDto } from './dto/create-module.dto';
 import { UpdateModuleResourceStatusDto } from './dto/update-module-resource-status.dto';
 import { UpdateModuleResourcesDto } from './dto/update-module-resources.dto';
 import { UpdateModuleDto } from './dto/update-module.dto';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @ApiTags('Modules')
 @ApiBearerAuth('JWT-auth')
 @Controller('modules')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ModulesController {
-  constructor(private readonly modulesService: ModulesService) {}
+  constructor(
+    private readonly modulesService: ModulesService,
+    private readonly catalogRelationsService: CatalogRelationsService,
+    private readonly diagramBuilderService: DiagramBuilderService
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -196,8 +225,17 @@ export class ModulesController {
   @ApiOperation({
     summary: 'Asignar recurso al módulo',
   })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiBody({ type: AssignModuleResourceDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'MODULES', '644')
-  assignModuleResource(@Param('id') id: string, @Body() dto: AssignModuleResourceDto) {
+  assignModuleResource(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignModuleResourceDto
+  ) {
     return this.modulesService.assignModuleResource(id, dto);
   }
 
@@ -205,10 +243,17 @@ export class ModulesController {
   @ApiOperation({
     summary: 'Actualizar estado de asignación módulo-recurso',
   })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiParam({ name: 'resourceId', description: 'UUID del recurso', format: 'uuid' })
+  @ApiBody({ type: UpdateModuleResourceStatusDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'La relación o una entidad relacionada no existe.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'MODULES', '777')
   updateModuleResourceStatus(
-    @Param('id') id: string,
-    @Param('resourceId') resourceId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('resourceId', ParseUUIDPipe) resourceId: string,
     @Body() dto: UpdateModuleResourceStatusDto
   ) {
     return this.modulesService.updateModuleResourceStatus(id, resourceId, dto.active);
@@ -218,9 +263,39 @@ export class ModulesController {
   @ApiOperation({
     summary: 'Reemplazar recursos del módulo',
   })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiBody({ type: UpdateModuleResourcesDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'MODULES', '644')
-  updateModuleResources(@Param('id') id: string, @Body() dto: UpdateModuleResourcesDto) {
+  updateModuleResources(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateModuleResourcesDto
+  ) {
     return this.modulesService.updateModuleResources(id, dto);
+  }
+
+  @Post(':id/resources/impact')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Previsualizar el impacto de reemplazar recursos del módulo',
+    description: 'Calcula las diferencias sin modificar relaciones ni cachés.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiBody({ type: UpdateModuleResourcesDto })
+  @ApiOkResponse({ description: 'Impacto calculado.', type: RelationshipImpactResponseDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @Permissions('IAM', 'MODULES', '644')
+  getModuleResourcesImpact(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateModuleResourcesDto
+  ) {
+    return this.modulesService.getModuleResourcesImpact(id, dto);
   }
 
   @Patch(':id')
@@ -295,5 +370,51 @@ export class ModulesController {
   @Permissions('IAM', 'MODULES', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
     return this.modulesService.updateStatus(id, dto.active);
+  }
+
+  @Get(':id/relations')
+  @Permissions('IAM', 'MODULES', '444')
+  @ApiOperation({ summary: 'Consultar relaciones del módulo' })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Relaciones del módulo obtenidas correctamente.',
+    type: CatalogRelationsResponseDto,
+    schema: { example: catalogRelationsExample('module') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Módulo no encontrado.' })
+  getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getModuleRelations(id, filters);
+  }
+
+  @Get(':id/diagram')
+  @Permissions('IAM', 'MODULES', '444')
+  @ApiOperation({ summary: 'Obtener diagrama del módulo' })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Diagrama del módulo obtenido correctamente.',
+    type: DiagramResponseDto,
+    schema: { example: diagramExample('module') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Módulo no encontrado.' })
+  getDiagram(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.diagramBuilderService.buildModuleDiagram(id, filters);
   }
 }

@@ -1,11 +1,31 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
   ApiResponse,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -26,13 +46,28 @@ import { UpdateRoleModuleStatusDto } from './dto/update-role-module-status.dto';
 import { UpdateRolePermissionStatusDto } from './dto/update-role-permission-status.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RolesService } from './roles.service';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import {
+  catalogRelationsExample,
+  catalogUsersExample,
+  diagramExample,
+} from '../../common/dto/catalog-api-examples';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { CatalogUsersResponseDto } from '../../common/dto/catalog-users-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @ApiTags('Roles')
 @ApiBearerAuth('JWT-auth')
 @Controller('roles')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class RolesController {
-  constructor(private readonly rolesService: RolesService) {}
+  constructor(
+    private readonly rolesService: RolesService,
+    private readonly catalogRelationsService: CatalogRelationsService,
+    private readonly diagramBuilderService: DiagramBuilderService
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -157,7 +192,10 @@ export class RolesController {
   @ApiParam({
     name: 'id',
     description: 'UUID del rol',
+    format: 'uuid',
   })
+  @ApiBody({ type: AssignRolePermissionDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Rol encontrado',
@@ -317,8 +355,17 @@ export class RolesController {
     status: 404,
     description: 'Rol, recurso o permiso no encontrado',
   })
+  @ApiConflictResponse({
+    description:
+      'Ya existe una relación activa para el recurso con otro permiso; use el reemplazo diferencial.',
+  })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '644')
-  assignRolePermission(@Param('id') id: string, @Body() dto: AssignRolePermissionDto) {
+  assignRolePermission(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AssignRolePermissionDto
+  ) {
     return this.rolesService.assignRolePermission(id, dto);
   }
 
@@ -333,15 +380,20 @@ export class RolesController {
   @ApiParam({
     name: 'resourceId',
     description: 'UUID del recurso',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateRolePermissionStatusDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Estado actualizado correctamente',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '777')
   updateRolePermissionStatus(
-    @Param('id') id: string,
-    @Param('resourceId') resourceId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('resourceId', ParseUUIDPipe) resourceId: string,
     @Body() dto: UpdateRolePermissionStatusDto
   ) {
     return this.rolesService.updateRolePermissionStatus(id, resourceId, dto.active);
@@ -373,7 +425,10 @@ export class RolesController {
   @ApiParam({
     name: 'id',
     description: 'UUID del rol',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateRolePermissionsDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Matriz RBAC actualizada correctamente',
@@ -382,8 +437,13 @@ export class RolesController {
     status: 404,
     description: 'Rol, recurso o permiso no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '644')
-  updateRolePermissions(@Param('id') id: string, @Body() dto: UpdateRolePermissionsDto) {
+  updateRolePermissions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateRolePermissionsDto
+  ) {
     return this.rolesService.updateRolePermissions(id, dto);
   }
 
@@ -412,7 +472,10 @@ export class RolesController {
   @ApiParam({
     name: 'id',
     description: 'UUID del rol',
+    format: 'uuid',
   })
+  @ApiBody({ type: AssignRoleModuleDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Módulos obtenidos correctamente',
@@ -463,8 +526,10 @@ export class RolesController {
     status: 404,
     description: 'Rol o módulo no encontrado',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '644')
-  assignRoleModule(@Param('id') id: string, @Body() dto: AssignRoleModuleDto) {
+  assignRoleModule(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignRoleModuleDto) {
     return this.rolesService.assignRoleModule(id, dto);
   }
 
@@ -479,15 +544,20 @@ export class RolesController {
   @ApiParam({
     name: 'moduleId',
     description: 'UUID del módulo',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateRoleModuleStatusDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Estado actualizado correctamente',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '777')
   updateRoleModuleStatus(
-    @Param('id') id: string,
-    @Param('moduleId') moduleId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('moduleId', ParseUUIDPipe) moduleId: string,
     @Body() dto: UpdateRoleModuleStatusDto
   ) {
     return this.rolesService.updateRoleModuleStatus(id, moduleId, dto.active);
@@ -519,13 +589,126 @@ export class RolesController {
   @ApiParam({
     name: 'id',
     description: 'UUID del rol',
+    format: 'uuid',
   })
+  @ApiBody({ type: UpdateRoleModulesDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
     description: 'Módulos actualizados correctamente',
   })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
   @Permissions('IAM', 'ROLES', '644')
-  updateRoleModules(@Param('id') id: string, @Body() dto: UpdateRoleModulesDto) {
+  updateRoleModules(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRoleModulesDto) {
     return this.rolesService.updateRoleModules(id, dto);
+  }
+
+  @Post(':id/permissions/impact')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Previsualizar el impacto de reemplazar permisos del rol',
+    description: 'Calcula las diferencias sin modificar relaciones ni cachés.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiBody({ type: UpdateRolePermissionsDto })
+  @ApiOkResponse({ description: 'Impacto calculado.', type: RelationshipImpactResponseDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Rol, recurso o permiso no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @Permissions('IAM', 'ROLES', '644')
+  getRolePermissionsImpact(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateRolePermissionsDto
+  ) {
+    return this.rolesService.getRolePermissionsImpact(id, dto);
+  }
+
+  @Post(':id/modules/impact')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Previsualizar el impacto de reemplazar módulos del rol',
+    description: 'Calcula las diferencias sin modificar relaciones ni cachés.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiBody({ type: UpdateRoleModulesDto })
+  @ApiOkResponse({ description: 'Impacto calculado.', type: RelationshipImpactResponseDto })
+  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiNotFoundResponse({ description: 'Rol o módulo no encontrado o inactivo.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @Permissions('IAM', 'ROLES', '644')
+  getRoleModulesImpact(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRoleModulesDto) {
+    return this.rolesService.getRoleModulesImpact(id, dto);
+  }
+
+  @Get(':id/relations')
+  @Permissions('IAM', 'ROLES', '444')
+  @ApiOperation({ summary: 'Consultar relaciones del rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Relaciones del rol obtenidas correctamente.',
+    type: CatalogRelationsResponseDto,
+    schema: { example: catalogRelationsExample('role') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Rol no encontrado.' })
+  getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getRoleRelations(id, filters);
+  }
+
+  @Get(':id/users')
+  @Permissions('IAM', 'ROLES', '444')
+  @ApiOperation({ summary: 'Consultar usuarios relacionados con el rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye usuarios y relaciones inactivos.',
+  })
+  @ApiOkResponse({
+    description: 'Usuarios asignados al rol.',
+    type: CatalogUsersResponseDto,
+    schema: { example: catalogUsersExample('role') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Rol no encontrado.' })
+  getRelatedUsers(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.catalogRelationsService.getRoleUsers(id, filters);
+  }
+
+  @Get(':id/diagram')
+  @Permissions('IAM', 'ROLES', '444')
+  @ApiOperation({ summary: 'Obtener diagrama del rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+    type: Boolean,
+    description: 'Incluye entidades y relaciones inactivas.',
+  })
+  @ApiOkResponse({
+    description: 'Diagrama del rol obtenido correctamente.',
+    type: DiagramResponseDto,
+    schema: { example: diagramExample('role') },
+  })
+  @ApiBadRequestResponse({ description: 'El identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Rol no encontrado.' })
+  getDiagram(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
+    return this.diagramBuilderService.buildRoleDiagram(id, filters);
   }
 }

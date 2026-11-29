@@ -19,7 +19,7 @@ import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AUDIT_MODULES } from '../../common/constants/audit-modules.constant';
 
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 
 import { Module } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -40,12 +40,16 @@ import { RolePermission } from '../roles/entities/role-permission.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
+import { AssignMenuPermissionToMenuDto } from './dto/assign-menu-permission-to-menu.dto';
+import { UpdateMenuPermissionsToMenuDto } from './dto/update-menu-permissions-to-menu.dto';
+import {
+  calculateRelationshipDiff,
+  createRelationshipImpactResponse,
+} from '../../common/utils/relationship-diff.util';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 type PermissionRow = {
   permission_id: string;
-};
-type ModuleRow = {
-  module_id: string;
 };
 
 @Injectable()
@@ -923,7 +927,16 @@ export class NavigationService {
   }
 
   async assignMenuPermission(dto: CreateMenuPermissionDto): Promise<MenuPermissionEntity> {
-    await this.findMenuItemById(dto.menu_item_id);
+    const menuItem = await this.findMenuItemById(dto.menu_item_id);
+    if (!menuItem.active) {
+      throw new NotFoundException(`Menu item ${dto.menu_item_id} not found or inactive`);
+    }
+    const menu = await this.menuRepository.findOne({
+      where: { id: menuItem.menuId, active: true },
+    });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${menuItem.menuId} not found or inactive`);
+    }
 
     const permission = await this.permissionRepository.findOne({
       where: {
@@ -944,17 +957,28 @@ export class NavigationService {
     });
 
     if (existing?.active) {
-      throw new ConflictException('La relación ya existe');
+      return existing;
     }
 
     if (existing && !existing.active) {
+      const oldValues = { ...existing };
       existing.active = true;
 
       const context = this.auditContextService.getContext();
 
       this.auditEntityService.applyUpdateAudit(existing, context);
 
-      return this.menuPermissionRepository.save(existing);
+      const saved = await this.menuPermissionRepository.save(existing);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.MENU_PERMISSION_REACTIVATED,
+        moduleName: AUDIT_MODULES.NAVIGATION,
+        entityName: AUDIT_ENTITIES.MENU_PERMISSION,
+        recordId: saved.id,
+        applicationId: saved.applicationId,
+        oldValues,
+        newValues: { id: saved.id, active: true },
+      });
+      return saved;
     }
 
     const entity = this.menuPermissionRepository.create({
@@ -971,7 +995,7 @@ export class NavigationService {
     const saved = await this.menuPermissionRepository.save(entity);
 
     await this.auditLogService.record({
-      action: AUDIT_ACTIONS.ASSIGN_MENU_PERMISSION,
+      action: AUDIT_ACTIONS.MENU_PERMISSION_ASSIGNED,
       moduleName: AUDIT_MODULES.NAVIGATION,
       entityName: AUDIT_ENTITIES.MENU_PERMISSION,
       recordId: saved.id,
@@ -988,38 +1012,228 @@ export class NavigationService {
     menuItemId: string,
     dto: UpdateMenuPermissionsDto
   ): Promise<MenuPermissionEntity[]> {
-    await this.findMenuItemById(menuItemId);
-
-    const current = await this.menuPermissionRepository.find({
-      where: {
-        menuItemId,
-      },
+    const menuItem = await this.findMenuItemById(menuItemId);
+    if (!menuItem.active) {
+      throw new NotFoundException(`Menu item ${menuItemId} not found or inactive`);
+    }
+    const menu = await this.menuRepository.findOne({
+      where: { id: menuItem.menuId, active: true },
     });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${menuItem.menuId} not found or inactive`);
+    }
+    const allRelations = await this.menuPermissionRepository.find({
+      where: { menuItemId },
+    });
+    const current = allRelations.filter((relation) => relation.active);
+    const diff = calculateRelationshipDiff(
+      current.map((relation) => relation.permissionId),
+      dto.permission_ids,
+      'permission'
+    );
+    const relationByPermissionId = new Map(
+      allRelations.map((relation) => [relation.permissionId, relation])
+    );
+    const incomingPermissions = diff.incoming.length
+      ? await this.permissionRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (incomingPermissions.length !== diff.incoming.length) {
+      const activePermissionIds = new Set(incomingPermissions.map((permission) => permission.id));
+      const missingPermissionId = diff.incoming.find(
+        (permissionId) => !activePermissionIds.has(permissionId)
+      );
+      throw new NotFoundException(`Permission ${missingPermissionId} not found or inactive`);
+    }
 
-    for (const item of current) {
-      item.active = false;
-
-      const context = this.auditContextService.getContext();
-
-      this.auditEntityService.applyUpdateAudit(item, context);
-
-      await this.menuPermissionRepository.save(item);
+    const context = this.auditContextService.getContext();
+    for (const permissionId of diff.toDeactivate) {
+      const relation = relationByPermissionId.get(permissionId);
+      if (!relation) {
+        throw new Error(`Missing menu-permission relation for permission ${permissionId}`);
+      }
+      const oldValues = { ...relation };
+      relation.active = false;
+      this.auditEntityService.applyUpdateAudit(relation, context);
+      const saved = await this.menuPermissionRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.MENU_PERMISSION_DEACTIVATED,
+        moduleName: AUDIT_MODULES.NAVIGATION,
+        entityName: AUDIT_ENTITIES.MENU_PERMISSION,
+        recordId: saved.id,
+        applicationId: saved.applicationId,
+        oldValues,
+        newValues: { menuItemId, permissionId, active: false },
+      });
     }
 
     const result: MenuPermissionEntity[] = [];
-
-    for (const permissionId of dto.permission_ids) {
-      const relation = await this.assignMenuPermission({
-        menu_item_id: menuItemId,
-        permission_id: permissionId,
-        application_id:
-          current[0]?.applicationId ?? (await this.findMenuItemById(menuItemId)).applicationId,
-      });
-
-      result.push(relation);
+    for (const permissionId of diff.incoming) {
+      const existing = relationByPermissionId.get(permissionId);
+      if (existing?.active) {
+        result.push(existing);
+        continue;
+      }
+      result.push(
+        await this.assignMenuPermission({
+          menu_item_id: menuItemId,
+          permission_id: permissionId,
+          application_id: menuItem.applicationId,
+        })
+      );
     }
 
+    if (diff.toAdd.length > 0 || diff.toDeactivate.length > 0) {
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.BULK_RELATIONSHIP_REPLACED,
+        moduleName: AUDIT_MODULES.NAVIGATION,
+        entityName: AUDIT_ENTITIES.MENU_PERMISSION,
+        recordId: menuItemId,
+        oldValues: { permissionIds: current.map((relation) => relation.permissionId) },
+        newValues: { permissionIds: diff.incoming },
+      });
+    }
     return result;
+  }
+
+  async assignMenuPermissionsToMenu(
+    menuId: string,
+    dto: AssignMenuPermissionToMenuDto
+  ): Promise<MenuPermissionEntity[]> {
+    const menu = await this.menuRepository.findOne({
+      where: { id: menuId, active: true },
+    });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${menuId} not found or inactive`);
+    }
+    const permission = await this.permissionRepository.findOne({
+      where: { id: dto.permissionId, active: true },
+    });
+    if (!permission) {
+      throw new NotFoundException(`Permission ${dto.permissionId} not found or inactive`);
+    }
+    const menuItems = await this.menuItemRepository.find({
+      where: { menuId, active: true },
+    });
+    const relations: MenuPermissionEntity[] = [];
+    for (const menuItem of menuItems) {
+      relations.push(
+        await this.assignMenuPermission({
+          menu_item_id: menuItem.id,
+          permission_id: dto.permissionId,
+          application_id: menuItem.applicationId,
+        })
+      );
+    }
+    return relations;
+  }
+
+  async updateMenuPermissionStatusForMenu(
+    menuId: string,
+    permissionId: string,
+    active: boolean
+  ): Promise<MenuPermissionEntity[]> {
+    const menu = await this.menuRepository.findOne({
+      where: { id: menuId, active: true },
+    });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${menuId} not found or inactive`);
+    }
+    const menuItems = await this.menuItemRepository.find({
+      where: { menuId, active: true },
+    });
+    const relations = menuItems.length
+      ? await this.menuPermissionRepository.find({
+          where: { menuItemId: In(menuItems.map((item) => item.id)), permissionId },
+        })
+      : [];
+    if (!relations.length) {
+      throw new NotFoundException('Menu permission relation not found');
+    }
+    if (active) {
+      const permission = await this.permissionRepository.findOne({
+        where: { id: permissionId, active: true },
+      });
+      if (!permission) {
+        throw new NotFoundException(`Permission ${permissionId} not found or inactive`);
+      }
+    }
+
+    const context = this.auditContextService.getContext();
+    const updated: MenuPermissionEntity[] = [];
+    for (const relation of relations) {
+      if (relation.active === active) {
+        updated.push(relation);
+        continue;
+      }
+      const oldValues = { ...relation };
+      relation.active = active;
+      this.auditEntityService.applyUpdateAudit(relation, context);
+      const saved = await this.menuPermissionRepository.save(relation);
+      await this.auditLogService.record({
+        action: active
+          ? AUDIT_ACTIONS.MENU_PERMISSION_REACTIVATED
+          : AUDIT_ACTIONS.MENU_PERMISSION_DEACTIVATED,
+        moduleName: AUDIT_MODULES.NAVIGATION,
+        entityName: AUDIT_ENTITIES.MENU_PERMISSION,
+        recordId: saved.id,
+        applicationId: saved.applicationId,
+        oldValues,
+        newValues: { menuId, permissionId, active },
+      });
+      updated.push(saved);
+    }
+    return updated;
+  }
+
+  async getMenuPermissionsImpact(
+    menuId: string,
+    dto: UpdateMenuPermissionsToMenuDto
+  ): Promise<RelationshipImpactResponseDto> {
+    const menu = await this.menuRepository.findOne({
+      where: { id: menuId, active: true },
+    });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${menuId} not found or inactive`);
+    }
+    const menuItems = await this.menuItemRepository.find({
+      where: { menuId, active: true },
+    });
+    const current = menuItems.length
+      ? await this.menuPermissionRepository.find({
+          where: {
+            menuItemId: In(menuItems.map((item) => item.id)),
+            active: true,
+          },
+        })
+      : [];
+    const currentKeys = current.map(
+      (relation) => `${relation.menuItemId}|${relation.permissionId}`
+    );
+    const incomingKeys = menuItems.flatMap((menuItem) =>
+      dto.permissionIds.map((permissionId) => `${menuItem.id}|${permissionId}`)
+    );
+    const diff = calculateRelationshipDiff(currentKeys, incomingKeys, 'menu permission relation');
+    const permissions = dto.permissionIds.length
+      ? await this.permissionRepository.find({
+          where: { id: In(dto.permissionIds), active: true },
+        })
+      : [];
+    if (permissions.length !== dto.permissionIds.length) {
+      const activePermissionIds = new Set(permissions.map((permission) => permission.id));
+      const missingPermissionId = dto.permissionIds.find(
+        (permissionId) => !activePermissionIds.has(permissionId)
+      );
+      throw new NotFoundException(`Permission ${missingPermissionId} not found or inactive`);
+    }
+    return createRelationshipImpactResponse(
+      diff,
+      'menu_permission',
+      'permisos del menú',
+      (key) => key.split('|'),
+      'El cambio puede afectar la visibilidad de navegación de los usuarios.'
+    );
   }
 
   async updateMenuPermissionStatus(id: string, active: boolean): Promise<MenuPermissionEntity> {
@@ -1029,6 +1243,29 @@ export class NavigationService {
 
     if (!menuPermission) {
       throw new NotFoundException('Menu Permission no encontrado');
+    }
+
+    if (menuPermission.active === active) {
+      return menuPermission;
+    }
+
+    if (active) {
+      const [menuItem, permission] = await Promise.all([
+        this.menuItemRepository.findOne({
+          where: { id: menuPermission.menuItemId, active: true },
+        }),
+        this.permissionRepository.findOne({
+          where: { id: menuPermission.permissionId, active: true },
+        }),
+      ]);
+      const menu = menuItem
+        ? await this.menuRepository.findOne({
+            where: { id: menuItem.menuId, active: true },
+          })
+        : null;
+      if (!menuItem || !permission || !menu) {
+        throw new NotFoundException('Menu item or permission not found or inactive');
+      }
     }
 
     const oldValues = {
@@ -1044,8 +1281,8 @@ export class NavigationService {
     const updated = await this.menuPermissionRepository.save(menuPermission);
 
     const action = active
-      ? AUDIT_ACTIONS.ASSIGN_MENU_PERMISSION
-      : AUDIT_ACTIONS.REMOVE_MENU_PERMISSION;
+      ? AUDIT_ACTIONS.MENU_PERMISSION_REACTIVATED
+      : AUDIT_ACTIONS.MENU_PERMISSION_DEACTIVATED;
 
     await this.auditLogService.record({
       action,
@@ -1056,6 +1293,8 @@ export class NavigationService {
       oldValues,
       newValues: {
         id: updated.id,
+        menuItemId: updated.menuItemId,
+        permissionId: updated.permissionId,
         active: updated.active,
       },
     });

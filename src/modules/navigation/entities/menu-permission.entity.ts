@@ -1,6 +1,7 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
 import { AuditableEntity } from '../../../common/interfaces/auditable-entity.interface';
 
+@Unique('uq_menu_permissions_item_permission', ['menuItemId', 'permissionId'])
 @Entity({
   schema: 'public',
   name: 'menu_permissions',

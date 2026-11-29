@@ -12,6 +12,7 @@ import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from '../users/entities/user-profile.entity';
 import { PermissionCache } from './entities/permission-cache.entity';
 import { PermissionCacheService } from './permission-cache.service';
+import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PermissionCacheService } from './permission-cache.service';
       Resource,
       Role,
     ]),
+    CatalogInsightsModule,
   ],
   controllers: [PermissionsController],
   providers: [PermissionsService, PermissionCacheService],

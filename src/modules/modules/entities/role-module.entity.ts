@@ -1,5 +1,6 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
+@Unique('uq_role_modules_role_module', ['role_id', 'module_id'])
 @Entity({
   schema: 'public',
   name: 'role_modules',
@@ -34,6 +35,7 @@ export class RoleModule {
   created_at?: Date;
 
   @Column({
+    type: 'uuid',
     nullable: true,
   })
   updated_by?: string;

@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
 import { Resource } from '../resources/entities/resource.entity';
 import { ModuleResource } from './entities/module-resource.entity';
@@ -24,6 +24,11 @@ import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AuditLogService } from '../../common/services/audit-log.service';
 import { AssignModuleResourceDto } from './dto/assign-module-resource.dto';
 import { UpdateModuleResourcesDto } from './dto/update-module-resources.dto';
+import {
+  calculateRelationshipDiff,
+  createRelationshipImpactResponse,
+} from '../../common/utils/relationship-diff.util';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @Injectable()
 export class ModulesService {
@@ -142,6 +147,14 @@ export class ModulesService {
     return module;
   }
 
+  private async findActiveModuleOrThrow(id: string): Promise<Module> {
+    const module = await this.findOne(id);
+    if (!module.active) {
+      throw new NotFoundException(`Module ${id} not found or inactive`);
+    }
+    return module;
+  }
+
   async update(id: string, dto: UpdateModuleDto): Promise<Module> {
     const module = await this.findOne(id);
     const oldValues = {
@@ -242,7 +255,7 @@ export class ModulesService {
     moduleId: string,
     dto: AssignModuleResourceDto
   ): Promise<ModuleResource> {
-    await this.findOne(moduleId);
+    await this.findActiveModuleOrThrow(moduleId);
 
     const resource = await this.resourceRepository.findOne({
       where: {
@@ -276,7 +289,7 @@ export class ModulesService {
       const saved = await this.moduleResourceRepository.save(existing);
 
       await this.auditLogService.record({
-        action: AUDIT_ACTIONS.REACTIVATE,
+        action: AUDIT_ACTIONS.MODULE_RESOURCE_REACTIVATED,
         moduleName: 'IAM',
         entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
         recordId: saved.id,
@@ -306,7 +319,7 @@ export class ModulesService {
     const saved = await this.moduleResourceRepository.save(relation);
 
     await this.auditLogService.record({
-      action: AUDIT_ACTIONS.CREATE,
+      action: AUDIT_ACTIONS.MODULE_RESOURCE_ASSIGNED,
       moduleName: 'IAM',
       entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
       recordId: saved.id,
@@ -338,6 +351,19 @@ export class ModulesService {
     }
 
     const previousStatus = relation.active;
+    if (previousStatus === active) {
+      return relation;
+    }
+
+    if (active) {
+      const [module, resource] = await Promise.all([
+        this.moduleRepository.findOne({ where: { id: moduleId, active: true } }),
+        this.resourceRepository.findOne({ where: { id: resourceId, active: true } }),
+      ]);
+      if (!module || !resource) {
+        throw new NotFoundException('Module or resource not found or inactive');
+      }
+    }
 
     relation.active = active;
 
@@ -348,7 +374,9 @@ export class ModulesService {
     const updated = await this.moduleResourceRepository.save(relation);
 
     await this.auditLogService.record({
-      action: active ? AUDIT_ACTIONS.REACTIVATE : AUDIT_ACTIONS.DEACTIVATE,
+      action: active
+        ? AUDIT_ACTIONS.MODULE_RESOURCE_REACTIVATED
+        : AUDIT_ACTIONS.MODULE_RESOURCE_DEACTIVATED,
       moduleName: 'IAM',
       entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
       recordId: updated.id,
@@ -368,91 +396,130 @@ export class ModulesService {
   }
 
   async updateModuleResources(moduleId: string, dto: UpdateModuleResourcesDto): Promise<void> {
-    await this.findOne(moduleId);
-
-    const oldRelations = await this.moduleResourceRepository.find({
-      where: {
-        module_id: moduleId,
-        active: true,
-      },
+    await this.findActiveModuleOrThrow(moduleId);
+    const allRelations = await this.moduleResourceRepository.find({
+      where: { module_id: moduleId },
     });
+    const currentRelations = allRelations.filter((relation) => relation.active);
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.resource_id),
+      dto.resourceIds,
+      'resource'
+    );
+    const resources = diff.incoming.length
+      ? await this.resourceRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (resources.length !== diff.incoming.length) {
+      const activeResourceIds = new Set(resources.map((resource) => resource.id));
+      const missingResourceId = diff.incoming.find(
+        (resourceId) => !activeResourceIds.has(resourceId)
+      );
+      throw new NotFoundException(`Resource ${missingResourceId} not found or inactive`);
+    }
 
-    const oldValues = oldRelations.map((relation) => ({
-      resource_id: relation.resource_id,
-    }));
-
+    const relationByResourceId = new Map(
+      allRelations.map((relation) => [relation.resource_id, relation])
+    );
     const context = this.auditContextService.getContext();
-
-    for (const resourceId of dto.resourceIds) {
-      const resource = await this.resourceRepository.findOne({
-        where: {
-          id: resourceId,
-          active: true,
-        },
-      });
-
-      if (!resource) {
-        throw new NotFoundException(`Resource ${resourceId} not found`);
+    for (const resourceId of diff.toDeactivate) {
+      const relation = relationByResourceId.get(resourceId);
+      if (!relation) {
+        throw new Error(`Missing module-resource relation for resource ${resourceId}`);
       }
-    }
-
-    const currentRelations = await this.moduleResourceRepository.find({
-      where: {
-        module_id: moduleId,
-        active: true,
-      },
-    });
-
-    for (const relation of currentRelations) {
+      const oldValues = { moduleId, resourceId, active: relation.active };
       relation.active = false;
-
       this.auditEntityService.applyUpdateAudit(relation, context);
-
-      await this.moduleResourceRepository.save(relation);
+      const saved = await this.moduleResourceRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.MODULE_RESOURCE_DEACTIVATED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
+        recordId: saved.id,
+        oldValues,
+        newValues: { moduleId, resourceId, active: false },
+      });
     }
 
-    for (const resourceId of dto.resourceIds) {
-      const existing = await this.moduleResourceRepository.findOne({
-        where: {
+    for (const resourceId of diff.toAdd) {
+      const existing = relationByResourceId.get(resourceId);
+      if (existing) {
+        const oldValues = { moduleId, resourceId, active: existing.active };
+        existing.active = true;
+        this.auditEntityService.applyUpdateAudit(existing, context);
+        const saved = await this.moduleResourceRepository.save(existing);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.MODULE_RESOURCE_REACTIVATED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
+          recordId: saved.id,
+          oldValues,
+          newValues: { moduleId, resourceId, active: true },
+        });
+      } else {
+        const relation = this.moduleResourceRepository.create({
           module_id: moduleId,
           resource_id: resourceId,
-        },
-      });
-
-      if (existing) {
-        existing.active = true;
-
-        this.auditEntityService.applyUpdateAudit(existing, context);
-
-        await this.moduleResourceRepository.save(existing);
-
-        continue;
+          active: true,
+        });
+        this.auditEntityService.applyCreationAudit(relation, context);
+        const saved = await this.moduleResourceRepository.save(relation);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.MODULE_RESOURCE_ASSIGNED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
+          recordId: saved.id,
+          oldValues: {},
+          newValues: { moduleId, resourceId, active: true },
+        });
       }
-
-      const relation = this.moduleResourceRepository.create({
-        module_id: moduleId,
-        resource_id: resourceId,
-        active: true,
-      });
-
-      this.auditEntityService.applyCreationAudit(relation, context);
-
-      await this.moduleResourceRepository.save(relation);
     }
 
-    await this.auditLogService.record({
-      action: AUDIT_ACTIONS.UPDATE,
-      moduleName: 'IAM',
-      entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
-      recordId: moduleId,
-      oldValues: {
-        resources: oldValues,
-        totalResources: oldValues.length,
-      },
-      newValues: {
-        resourceIds: dto.resourceIds,
-        totalResources: dto.resourceIds.length,
-      },
+    if (diff.toAdd.length > 0 || diff.toDeactivate.length > 0) {
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.BULK_RELATIONSHIP_REPLACED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
+        recordId: moduleId,
+        oldValues: { resourceIds: currentRelations.map((relation) => relation.resource_id) },
+        newValues: { resourceIds: diff.incoming },
+      });
+    }
+  }
+
+  async getModuleResourcesImpact(
+    moduleId: string,
+    dto: UpdateModuleResourcesDto
+  ): Promise<RelationshipImpactResponseDto> {
+    await this.findActiveModuleOrThrow(moduleId);
+    const currentRelations = await this.moduleResourceRepository.find({
+      where: { module_id: moduleId, active: true },
     });
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.resource_id),
+      dto.resourceIds,
+      'resource'
+    );
+    const resources = diff.incoming.length
+      ? await this.resourceRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (resources.length !== diff.incoming.length) {
+      const activeResourceIds = new Set(resources.map((resource) => resource.id));
+      const missingResourceId = diff.incoming.find(
+        (resourceId) => !activeResourceIds.has(resourceId)
+      );
+      throw new NotFoundException(`Resource ${missingResourceId} not found or inactive`);
+    }
+
+    return createRelationshipImpactResponse(
+      diff,
+      'module_resource',
+      'recursos del módulo',
+      (resourceId) => [moduleId, resourceId],
+      'El cambio puede afectar permisos efectivos y diagramas de autorización.'
+    );
   }
 }
