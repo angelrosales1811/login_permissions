@@ -629,6 +629,10 @@ export class AuthService {
           : undefined,
     });
 
+    if (!profile.active) {
+      throw new UnauthorizedException('Cuenta de usuario desactivada');
+    }
+
     const applicationId = await this.getIamApplicationId();
 
     await this.auditLogService.record({

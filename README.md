@@ -25,6 +25,18 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## User provisioning and lifecycle
+
+Users are provisioned automatically through authentication. On a successful first login, the system creates a `UserProfile`, assigns the `Guest` role, and persists the profile and related access data. Administrative user provisioning is not currently supported.
+
+User administration is limited to:
+
+- `GET /api/v1/users/:id`: retrieve a profile and its active role assignments.
+- `PATCH /api/v1/users/:id`: update the profile name by sending `firstName` and `lastName` together. They are stored in the profile's `full_name` field.
+- `PATCH /api/v1/users/:id/status`: activate or deactivate the profile with `{"status": true}` or `{"status": false}`. Deactivation revokes active sessions through `AuthService`.
+
+The existing `POST /api/v1/users` route is reserved and responds with `501 Not Implemented`; it does not provision users. Physical deletion through `DELETE /api/v1/users/:id` is not part of the API. Deactivation preserves the profile and its historical references. See [ADR-008](./docs/adr/ADR-008-Politica-Aprovisionamiento-y-Ciclo-de-Vida-de-Usuarios.md).
+
 ## Project setup
 
 ```bash

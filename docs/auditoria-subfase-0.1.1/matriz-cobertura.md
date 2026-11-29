@@ -19,7 +19,7 @@
 | Permissions | `POST /permissions` | `GET /permissions` | `GET /permissions/:id` | `PATCH /permissions/:id` | `PATCH /permissions/:id/status` | Permisos efectivos y reconstrucción de cache | Cubierto |
 | Menus | `POST /navigation/menus` | `GET /navigation/menus` | `GET /navigation/menus/:id` | `PATCH /navigation/menus/:id` | `PATCH /navigation/menus/:id/status` | Items, simulaciones y exportación | Cubierto |
 | MenuItems | `POST /navigation/menu-items` | `GET /navigation/menus/:id/items` | `GET /navigation/menu-items/:id` | `PATCH /navigation/menu-items/:id` | `PATCH /navigation/menu-items/:id/status` | Reordenar y gestionar permisos asociados | Cubierto |
-| Users | `POST /users` (provisionamiento reservado) | `GET /users` | Ausente como consulta simple | Ausente | Ausente | Roles, árboles de acceso/navegación/sistema | Parcial |
+| Users | `POST /users` (reservado; aprovisionamiento automático) | `GET /users` | `GET /users/:id` | `PATCH /users/:id` | `PATCH /users/:id/status` | Roles, sesiones y árboles de acceso/navegación/sistema | Cubierto según ADR-008 |
 
 ## Cobertura adicional
 
@@ -29,10 +29,10 @@
 | Modules | Gestión completa de la relación módulo-recurso |
 | Permissions | Cache health, permisos efectivos, rebuild por usuario y rebuild masivo |
 | Navigation | Menú del usuario autenticado, simulación por usuario/rol, módulos efectivos por rol, historial y exportación |
-| Users | Consulta/reemplazo/asignación de roles y tres árboles de diagnóstico |
+| Users | Consulta individual con roles, estado y sesiones; asignación/reemplazo de roles y tres árboles de diagnóstico |
 
 ## Resultado
 
 - **Cobertura alta:** Applications, Roles, Modules, Resources, Permissions y Navigation.
-- **Cobertura parcial:** Users, principalmente por la ausencia de CRUD individual completo y por el `POST` implementado como operación reservada.
+- **Cobertura con alcance restringido:** Users implementa consulta y actualización individual; creación administrativa permanece reservada y eliminación física está prohibida por decisión arquitectónica (ADR-008).
 - **Registro y compilación:** el proyecto compila con `npm run build`.

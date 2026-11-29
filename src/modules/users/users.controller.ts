@@ -1,6 +1,22 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  NotImplementedException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiQuery,
@@ -12,7 +28,8 @@ import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 
-import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
 
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
@@ -37,11 +54,11 @@ export class UsersController {
 
   @Post()
   @ApiOperation({
-    summary: 'Crear usuario',
+    summary: 'Aprovisionamiento administrativo reservado',
     description: `
-    Endpoint reservado para futuras operaciones administrativas de creación de usuarios.
+    Este endpoint no crea usuarios en el alcance actual.
 
-    Actualmente el flujo principal de aprovisionamiento es:
+    Los usuarios se aprovisionan automáticamente al autenticarse:
 
     Google OAuth
     ↓
@@ -53,22 +70,22 @@ export class UsersController {
     ↓
     JWT
 
-    Permiso requerido:
-
-    IAM / USERS / 755
+    El aprovisionamiento administrativo queda reservado para una evolución futura.
     `,
   })
   @ApiResponse({
-    status: 201,
-    description: 'Usuario creado correctamente',
+    status: 501,
+    description: 'El aprovisionamiento administrativo no está implementado',
   })
   @ApiResponse({
     status: 403,
     description: 'Permisos insuficientes',
   })
   @Permissions('IAM', 'USERS', '755')
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.usersService.create(createUserDto);
+  create() {
+    throw new NotImplementedException(
+      'El aprovisionamiento administrativo está reservado; los usuarios se crean durante la autenticación'
+    );
   }
 
   @Get()
@@ -100,6 +117,124 @@ export class UsersController {
   @Permissions('IAM', 'USERS', '444')
   findAll() {
     return this.usersService.findAll();
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Consultar usuario por ID',
+    description: 'Obtiene el perfil del usuario y sus asignaciones de roles activas.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario',
+  })
+  @ApiOkResponse({
+    description: 'Usuario y roles asociados obtenidos correctamente',
+    schema: {
+      example: {
+        id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
+        auth_user_id: 'ad07de09-1a68-4cc2-a944-75a555433beb',
+        email: 'user@example.com',
+        full_name: 'Miguel Angel Rosales Jimenez',
+        avatar_url: null,
+        active: true,
+        roles: [
+          {
+            id: 'e1f5e4e2-1111-2222-3333-444444444444',
+            user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
+            role_id: '676ba779-7c0e-406e-bfbf-ddacee9a769c',
+            active: true,
+          },
+        ],
+      },
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'Usuario no encontrado',
+  })
+  @Permissions('IAM', 'USERS', '444')
+  findOne(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string) {
+    return this.usersService.findOne(id);
+  }
+
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Actualizar datos administrativos del usuario',
+    description:
+      'Actualiza el nombre completo del perfil. firstName y lastName deben enviarse juntos; los datos administrados por el proveedor de identidad no son modificables.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario',
+  })
+  @ApiBody({
+    type: UpdateUserDto,
+    examples: {
+      updateName: {
+        summary: 'Actualizar nombre',
+        value: {
+          firstName: 'Miguel Angel',
+          lastName: 'Rosales Jimenez',
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Usuario actualizado correctamente',
+  })
+  @ApiBadRequestResponse({
+    description: 'Datos inválidos o campos administrados por el proveedor de identidad',
+  })
+  @ApiNotFoundResponse({
+    description: 'Usuario no encontrado',
+  })
+  @Permissions('IAM', 'USERS', '644')
+  update(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Body() dto: UpdateUserDto) {
+    return this.usersService.update(id, dto);
+  }
+
+  @Patch(':id/status')
+  @ApiOperation({
+    summary: 'Actualizar estado del usuario',
+    description:
+      'Activa o desactiva la cuenta sin eliminar el perfil. Al desactivarla, AuthService revoca las sesiones activas.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID v4 del usuario',
+  })
+  @ApiBody({
+    type: UpdateUserStatusDto,
+    examples: {
+      deactivate: {
+        summary: 'Desactivar cuenta',
+        value: {
+          status: false,
+        },
+      },
+      activate: {
+        summary: 'Activar cuenta',
+        value: {
+          status: true,
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Estado del usuario actualizado correctamente',
+  })
+  @ApiBadRequestResponse({
+    description: 'El estado debe ser booleano',
+  })
+  @ApiNotFoundResponse({
+    description: 'Usuario no encontrado',
+  })
+  @Permissions('IAM', 'USERS', '777')
+  updateStatus(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: UpdateUserStatusDto
+  ) {
+    return this.usersService.updateStatus(id, dto);
   }
 
   @Get(':id/sessions')

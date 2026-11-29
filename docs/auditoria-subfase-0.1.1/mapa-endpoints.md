@@ -105,8 +105,11 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 
 | Método | Ruta | Permiso |
 |---|---|---|
-| POST | `/users` | `IAM/USERS/755` |
+| POST | `/users` (reservado; responde 501) | `IAM/USERS/755` |
 | GET | `/users` | `IAM/USERS/444` |
+| GET | `/users/:id` | `IAM/USERS/444` |
+| PATCH | `/users/:id` | `IAM/USERS/644` |
+| PATCH | `/users/:id/status` | `IAM/USERS/777` |
 | GET | `/users/:id/sessions` | `IAM/USERS/444` |
 | PATCH | `/users/:id/revoke-all-sessions` | `IAM/USERS/777` |
 | GET | `/users/:id/roles` | `IAM/USERS/444` |
@@ -116,6 +119,8 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | POST | `/users/:id/roles` | `IAM/USERS/644` |
 | PATCH | `/users/:id/roles/:roleId/status` | `IAM/USERS/777` |
 | PUT | `/users/:id/roles` | `IAM/USERS/644` |
+
+`POST /users` queda reservado al aprovisionamiento administrativo futuro; el flujo actual crea usuarios durante la autenticación. No existe `DELETE /users/:id`; la baja se realiza mediante `PATCH /users/:id/status`.
 
 ## Sessions
 

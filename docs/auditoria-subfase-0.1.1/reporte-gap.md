@@ -15,24 +15,29 @@ La revisión se realizó sobre controladores, módulos raíz y validación de co
 
 **Severidad:** Alta
 
-El recurso Users cuenta con listados y gestión de roles, pero no tiene:
+**Estado:** CLOSED
+
+**Resolución oficial:** CERRADO POR IMPLEMENTACIÓN Y DECISIÓN ARQUITECTÓNICA.
+
+Se implementan los endpoints:
 
 - `GET /users/:id`
 - `PATCH /users/:id`
 - `PATCH /users/:id/status`
-- `DELETE /users/:id`
 
-Además, `POST /users` se describe como reservado y su cobertura debe completarse cuando el aprovisionamiento administrativo sea parte del alcance.
+`POST /users` permanece reservado debido al modelo de aprovisionamiento automático basado en autenticación. `DELETE /users/:id` no será implementado por requisitos de auditoría, trazabilidad e integridad histórica de identidades. La desactivación revoca las sesiones activas mediante `AuthService` y conserva el perfil.
 
-**Acción recomendada:** definir la política de creación y modificación de usuarios y agregar los endpoints individualizados requeridos.
+La decisión y el ciclo de vida se documentan en ADR-008.
 
 ### GAP-002 - Falta registrar Resources directamente en el módulo raíz
 
 **Severidad:** Media
 
+**Estado:** CERRADO POR DECISIÓN ARQUITECTÓNICA
+
 `ResourcesModule` se registra indirectamente a través de `ModulesModule`. El endpoint funciona por esa importación, pero la dependencia hace menos visible el wiring del módulo y puede confundir el inventario de módulos raíz.
 
-**Acción recomendada:** evaluar registrar `ResourcesModule` directamente en `AppModule` o documentar explícitamente su importación indirecta.
+**Resolución:** Resources pertenece al dominio de Modules. Su registro indirecto mediante `ModulesModule` es una decisión consciente que refleja la jerarquía Application → Module → Resource → Permission. No se requiere registrar `ResourcesModule` directamente en `AppModule`, conforme a ADR-002.
 
 ### GAP-003 - `NavigationModule` incluye servicios dentro de `forFeature`
 
@@ -94,7 +99,7 @@ Se corrigieron las descripciones copypasteadas de los siguientes métodos:
 | Estado | Cantidad estimada |
 |---|---:|
 | Endpoints principales de catálogo cubiertos | 5 grupos |
-| Grupos parcialmente cubiertos | Users |
+| Grupos con alcance de ciclo de vida restringido por ADR | Users |
 | Módulos de navegación completos cubiertos | Menus y MenuItems |
 | GAP altos | 2 |
 | GAP medios | 3 |

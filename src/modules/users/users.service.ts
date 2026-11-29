@@ -1,6 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuthService } from '../auth/auth.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UserProfile } from './entities/user-profile.entity';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -74,7 +76,9 @@ export class UsersService {
 
     private readonly navigationService: NavigationService,
 
-    private readonly auditLogService: AuditLogService
+    private readonly auditLogService: AuditLogService,
+
+    private readonly authService: AuthService
   ) {}
 
   create(createUserDto: CreateUserDto) {
@@ -86,7 +90,7 @@ export class UsersService {
     return `This action returns all users`;
   }
 
-  async findOne(id: string): Promise<UserProfile> {
+  private async findProfileOrThrow(id: string): Promise<UserProfile> {
     const user = await this.userProfileRepository.findOne({
       where: { id },
     });
@@ -96,6 +100,16 @@ export class UsersService {
     }
 
     return user;
+  }
+
+  async findOne(id: string): Promise<UserProfile & { roles: UserRole[] }> {
+    const user = await this.findProfileOrThrow(id);
+    const roles = await this.getUserRoles(user.id);
+
+    return {
+      ...user,
+      roles,
+    };
   }
 
   async getUserRoles(userId: string, query?: CatalogFilterDto): Promise<UserRole[]> {
@@ -116,7 +130,7 @@ export class UsersService {
   }
 
   async assignRole(userId: string, dto: AssignUserRoleDto): Promise<UserRole> {
-    await this.findOne(userId);
+    await this.findProfileOrThrow(userId);
 
     const role = await this.roleRepository.findOne({
       where: {
@@ -249,7 +263,7 @@ export class UsersService {
   }
 
   async updateUserRoles(userId: string, dto: UpdateUserRolesDto): Promise<void> {
-    await this.findOne(userId);
+    await this.findProfileOrThrow(userId);
 
     const oldRelations = await this.userRoleRepository.find({
       where: {
@@ -344,13 +358,89 @@ export class UsersService {
     });
   }
 
-  update(id: number, updateUserDto: UpdateUserDto) {
-    console.log('updateUserDto', updateUserDto);
-    return `This action updates a #${id} user`;
+  async update(id: string, dto: UpdateUserDto): Promise<UserProfile> {
+    const hasFirstName = dto.firstName !== undefined;
+    const hasLastName = dto.lastName !== undefined;
+
+    if (hasFirstName !== hasLastName) {
+      throw new BadRequestException('firstName y lastName deben enviarse juntos');
+    }
+
+    if (!hasFirstName && !hasLastName) {
+      throw new BadRequestException('Debe proporcionar datos para actualizar');
+    }
+
+    const firstName = dto.firstName?.trim();
+    const lastName = dto.lastName?.trim();
+
+    if (!firstName || !lastName) {
+      throw new BadRequestException('firstName y lastName no pueden estar vacíos');
+    }
+
+    const user = await this.findProfileOrThrow(id);
+    const oldValues = {
+      full_name: user.full_name,
+    };
+
+    user.full_name = `${firstName} ${lastName}`;
+
+    const context = this.auditContextService.getContext();
+    this.auditEntityService.applyUpdateAudit(user, context);
+
+    const updated = await this.userProfileRepository.save(user);
+
+    await this.auditLogService.record({
+      action: AUDIT_ACTIONS.UPDATE,
+      moduleName: 'IAM',
+      entityName: AUDIT_ENTITIES.USER_PROFILE,
+      recordId: updated.id,
+      oldValues,
+      newValues: {
+        full_name: updated.full_name,
+      },
+    });
+
+    return updated;
+  }
+
+  async updateStatus(id: string, dto: UpdateUserStatusDto): Promise<UserProfile> {
+    const user = await this.findProfileOrThrow(id);
+    const previousStatus = user.active;
+
+    if (previousStatus && !dto.status) {
+      await this.authService.logoutAll(user.id);
+    }
+
+    user.active = dto.status;
+
+    const context = this.auditContextService.getContext();
+    this.auditEntityService.applyUpdateAudit(user, context);
+
+    const updated = await this.userProfileRepository.save(user);
+    const action = dto.status
+      ? previousStatus
+        ? AUDIT_ACTIONS.ACTIVATE
+        : AUDIT_ACTIONS.REACTIVATE
+      : AUDIT_ACTIONS.DEACTIVATE;
+
+    await this.auditLogService.record({
+      action,
+      moduleName: 'IAM',
+      entityName: AUDIT_ENTITIES.USER_PROFILE,
+      recordId: updated.id,
+      oldValues: {
+        active: previousStatus,
+      },
+      newValues: {
+        active: updated.active,
+      },
+    });
+
+    return updated;
   }
 
   async getAccessTree(userId: string) {
-    const user = await this.findOne(userId);
+    const user = await this.findProfileOrThrow(userId);
 
     const userRoles = await this.userRoleRepository.find({
       where: {
@@ -573,7 +663,7 @@ export class UsersService {
   }
 
   async getMenuTree(userId: string) {
-    const user = await this.findOne(userId);
+    const user = await this.findProfileOrThrow(userId);
 
     const menus = await this.navigationService.getMenusByUser(userId);
 
