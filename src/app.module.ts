@@ -15,6 +15,7 @@ import { NavigationModule } from './modules/navigation/navigation.module';
 import { PermissionsModule } from './modules/permissions/permissions.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { UsersModule } from './modules/users/users.module';
+import { SessionsModule } from './modules/sessions/sessions.module';
 
 import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
 import { AuditModule } from './modules/audit/audit.module';
@@ -62,6 +63,7 @@ import { AccessAuditInterceptor } from './common/interceptors/access-audit.inter
     DocsModule,
     AuthModule,
     UsersModule,
+    SessionsModule,
     RolesModule,
     NavigationModule,
     ModulesModule,

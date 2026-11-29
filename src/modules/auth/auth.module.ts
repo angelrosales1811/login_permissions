@@ -66,6 +66,6 @@ import { PermissionsGuard } from './guards/permission.guard';
 
   providers: [AuthService, RolesGuard, PermissionsGuard, JwtStrategy, PermissionCacheService],
 
-  exports: [JwtModule, PassportModule],
+  exports: [AuthService, JwtModule, PassportModule],
 })
 export class AuthModule {}

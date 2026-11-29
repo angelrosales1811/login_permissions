@@ -1,26 +1,73 @@
-import { Injectable } from '@nestjs/common';
-import { CreateSessionDto } from './dto/create-session.dto';
-import { UpdateSessionDto } from './dto/update-session.dto';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { UserSession } from '../auth/entities/user-session.entity';
 
 @Injectable()
 export class SessionsService {
-  create(createSessionDto: CreateSessionDto) {
-    return 'This action adds a new session';
+  constructor(
+    @InjectRepository(UserSession)
+    private readonly sessionRepository: Repository<UserSession>
+  ) {}
+
+  findAll(): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      order: {
+        login_at: 'DESC',
+      },
+    });
   }
 
-  findAll() {
-    return `This action returns all sessions`;
+  findActive(): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      where: {
+        active: true,
+      },
+      order: {
+        login_at: 'DESC',
+      },
+    });
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} session`;
+  async findOne(id: string): Promise<UserSession> {
+    const session = await this.sessionRepository.findOne({
+      where: {
+        id,
+      },
+    });
+
+    if (!session) {
+      throw new NotFoundException(`Session ${id} not found`);
+    }
+
+    return session;
   }
 
-  update(id: number, updateSessionDto: UpdateSessionDto) {
-    return `This action updates a #${id} session`;
+  findByUser(userId: string): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      where: {
+        user_id: userId,
+      },
+      order: {
+        login_at: 'DESC',
+      },
+    });
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} session`;
+  async getStats(): Promise<{ total: number; active: number; inactive: number }> {
+    const [total, active] = await Promise.all([
+      this.sessionRepository.count(),
+      this.sessionRepository.count({
+        where: {
+          active: true,
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      active,
+      inactive: total - active,
+    };
   }
 }

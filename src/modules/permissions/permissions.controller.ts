@@ -304,39 +304,42 @@ export class PermissionsController {
 
   @Post('cache/rebuild-all')
   @ApiOperation({
-    summary: 'Soft Delete de rol',
+    summary: 'Reconstruir masivamente el permission cache',
     description: `
-      Realiza eliminación lógica mediante la columna active.
+      Reconstruye el permission_cache de todos los usuarios activos.
 
-      No elimina registros físicamente.
+      El proceso vuelve a calcular sus asignaciones a partir de:
 
-      Proceso:
+      - Roles asignados al usuario
+      - Roles asignados a módulos
+      - Permisos asignados a roles
+      - Estado activo de los registros relacionados
 
-      Usuarios activos
-      ↓
-      Roles
-      ↓
-      Permisos
-      ↓
-      Permission Cache
+      Casos de uso:
 
-      Uso recomendado:
+      - Recuperación después de cambios masivos de RBAC
+      - Diagnóstico y reparación del cache
+      - Sincronización posterior a despliegues
 
-      - Deploys
-      - Recuperación masiva
-      - Diagnóstico
+      Puede tardar según la cantidad de usuarios activos.
+      No modifica roles, permisos ni relaciones RBAC existentes.
 
-      Puede tardar dependiendo de la cantidad de usuarios.
+      Permiso requerido:
+      IAM / PERMISSIONS / 777
       `,
   })
   @ApiResponse({
     status: 200,
-    description: 'Reconstrucción masiva completada',
+    description: 'Reconstrucción masiva del permission cache completada',
     schema: {
       example: {
         processed: 125,
       },
     },
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Permisos insuficientes',
   })
   @Permissions('IAM', 'PERMISSIONS', '777')
   rebuildAllCaches() {

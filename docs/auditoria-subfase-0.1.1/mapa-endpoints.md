@@ -1,0 +1,129 @@
+# Subfase 0.1.1 - Mapa de endpoints
+
+Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
+
+## Applications
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/applications` | `IAM/APPLICATIONS/755` |
+| GET | `/applications` | `IAM/APPLICATIONS/444` |
+| GET | `/applications/:id` | `IAM/APPLICATIONS/444` |
+| PATCH | `/applications/:id` | `IAM/APPLICATIONS/644` |
+| PATCH | `/applications/:id/status` | `IAM/APPLICATIONS/777` |
+
+## Roles
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/roles` | `IAM/ROLES/755` |
+| GET | `/roles` | `IAM/ROLES/444` |
+| GET | `/roles/permission-matrix` | `IAM/ROLES/444` |
+| GET | `/roles/:id/permission-matrix` | `IAM/ROLES/444` |
+| GET | `/roles/:id` | `IAM/ROLES/444` |
+| PATCH | `/roles/:id` | `IAM/ROLES/644` |
+| PATCH | `/roles/:id/status` | `IAM/ROLES/777` |
+| GET | `/roles/:id/permissions` | `IAM/ROLES/444` |
+| POST | `/roles/:id/permissions` | `IAM/ROLES/644` |
+| PATCH | `/roles/:id/permissions/:resourceId/status` | `IAM/ROLES/777` |
+| PUT | `/roles/:id/permissions` | `IAM/ROLES/644` |
+| GET | `/roles/:id/modules` | `IAM/ROLES/444` |
+| POST | `/roles/:id/modules` | `IAM/ROLES/644` |
+| PATCH | `/roles/:id/modules/:moduleId/status` | `IAM/ROLES/777` |
+| PUT | `/roles/:id/modules` | `IAM/ROLES/644` |
+
+## Modules
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/modules` | `IAM/MODULES/755` |
+| GET | `/modules` | `IAM/MODULES/444` |
+| GET | `/modules/:id` | `IAM/MODULES/444` |
+| GET | `/modules/:id/resources` | `IAM/MODULES/444` |
+| POST | `/modules/:id/resources` | `IAM/MODULES/755` |
+| PATCH | `/modules/:id/resources/:resourceId/status` | `IAM/MODULES/777` |
+| PUT | `/modules/:id/resources` | `IAM/MODULES/644` |
+| PATCH | `/modules/:id` | `IAM/MODULES/644` |
+| PATCH | `/modules/:id/status` | `IAM/MODULES/777` |
+
+## Resources
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/resources` | `IAM/RESOURCES/755` |
+| GET | `/resources` | `IAM/RESOURCES/444` |
+| GET | `/resources/:id` | `IAM/RESOURCES/444` |
+| PATCH | `/resources/:id` | `IAM/RESOURCES/644` |
+| PATCH | `/resources/:id/status` | `IAM/RESOURCES/777` |
+
+## Permissions
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/permissions` | `IAM/PERMISSIONS/755` |
+| GET | `/permissions` | `IAM/PERMISSIONS/444` |
+| GET | `/permissions/cache-health` | `IAM/PERMISSIONS/444` |
+| GET | `/permissions/effective` | JWT; sin permiso explícito |
+| GET | `/permissions/:id` | `IAM/PERMISSIONS/444` |
+| PATCH | `/permissions/:id` | `IAM/PERMISSIONS/644` |
+| PATCH | `/permissions/:id/status` | `IAM/PERMISSIONS/777` |
+| POST | `/permissions/cache/rebuild-user/:userId` | `IAM/PERMISSIONS/777` |
+| POST | `/permissions/cache/rebuild-all` | `IAM/PERMISSIONS/777` |
+
+## Menus y MenuItems
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/navigation/menus` | `IAM/NAVIGATION/755` |
+| GET | `/navigation/menus` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/menus/:id` | `IAM/NAVIGATION/444` |
+| PATCH | `/navigation/menus/:id` | `IAM/NAVIGATION/644` |
+| PATCH | `/navigation/menus/:id/status` | `IAM/NAVIGATION/777` |
+| POST | `/navigation/menu-items` | `IAM/NAVIGATION/755` |
+| POST | `/navigation/menu-permissions` | `IAM/NAVIGATION/755` |
+| GET | `/navigation/menu-items/:id/permissions` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/menus/:id/items` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/menu-items/:id` | `IAM/NAVIGATION/444` |
+| PATCH | `/navigation/menu-items/:id` | `IAM/NAVIGATION/644` |
+| PATCH | `/navigation/menu-items/:id/order` | `IAM/NAVIGATION/644` |
+| PATCH | `/navigation/menu-items/:id/status` | `IAM/NAVIGATION/777` |
+| PUT | `/navigation/menu-items/:id/permissions` | `IAM/NAVIGATION/644` |
+| PATCH | `/navigation/menu-permissions/:id/status` | `IAM/NAVIGATION/777` |
+
+## Navegación especializada
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/navigation/my-menu` | JWT; sin permiso explícito |
+| GET | `/navigation/user/:userId/menu` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/role/:roleId/menu` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/role/:roleId/modules` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/history` | `IAM/NAVIGATION/444` |
+| GET | `/navigation/export` | `IAM/NAVIGATION/444` |
+
+## Users
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| POST | `/users` | `IAM/USERS/755` |
+| GET | `/users` | `IAM/USERS/444` |
+| GET | `/users/:id/sessions` | `IAM/USERS/444` |
+| PATCH | `/users/:id/revoke-all-sessions` | `IAM/USERS/777` |
+| GET | `/users/:id/roles` | `IAM/USERS/444` |
+| GET | `/users/:id/access-tree` | `IAM/USERS/444` |
+| GET | `/users/:id/menu-tree` | `IAM/USERS/444` |
+| GET | `/users/:id/system-tree` | `IAM/USERS/444` |
+| POST | `/users/:id/roles` | `IAM/USERS/644` |
+| PATCH | `/users/:id/roles/:roleId/status` | `IAM/USERS/777` |
+| PUT | `/users/:id/roles` | `IAM/USERS/644` |
+
+## Sessions
+
+| Método | Ruta | Permiso |
+|---|---|---|
+| GET | `/sessions` | `IAM/USERS/444` |
+| GET | `/sessions/active` | `IAM/USERS/444` |
+| GET | `/sessions/stats` | `IAM/USERS/444` |
+| GET | `/sessions/me` | JWT; solo sesiones propias |
+| GET | `/sessions/:id` | `IAM/USERS/444` |
+| PATCH | `/sessions/:id/revoke` | `IAM/USERS/777` |

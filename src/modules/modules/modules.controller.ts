@@ -262,26 +262,17 @@ export class ModulesController {
 
   @Patch(':id/status')
   @ApiOperation({
-    summary: 'Soft Delete de rol',
+    summary: 'Activar o desactivar módulo',
     description: `
-      Realiza eliminación lógica mediante la columna active.
+      Cambia el estado lógico del módulo mediante la columna active.
+      Permite activar un módulo desactivado o desactivar un módulo activo.
+      No elimina el registro físicamente.
 
-      No elimina registros físicamente.
-
-      Proceso:
-
-      Module Status
-      ↓
-      Role Modules
-      ↓
-      Permission Cache Auto-Rebuild
-      ↓
-      Menús dinámicos
-      ↓
-      Disponibilidad funcional
+      Al desactivar el módulo, deja de estar disponible en las asignaciones
+      rol-módulo, en la navegación dinámica y en el acceso efectivo.
+      El cambio provoca la reconstrucción automática del permission cache.
 
       Permiso requerido:
-
       IAM / MODULES / 777
       `,
   })
@@ -291,11 +282,15 @@ export class ModulesController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Estado actualizado correctamente',
+    description: 'Estado del módulo actualizado correctamente',
   })
   @ApiResponse({
     status: 404,
     description: 'Módulo no encontrado',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Permisos insuficientes',
   })
   @Permissions('IAM', 'MODULES', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {

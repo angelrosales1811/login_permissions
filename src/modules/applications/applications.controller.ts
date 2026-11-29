@@ -203,30 +203,17 @@ export class ApplicationsController {
   @Patch(':id/status')
   @Permissions('IAM', 'APPLICATIONS', '777')
   @ApiOperation({
-    summary: 'Soft Delete de rol',
+    summary: 'Activar o desactivar aplicación',
     description: `
-      Realiza eliminación lógica mediante la columna active.
+      Cambia el estado lógico de la aplicación mediante la columna active.
+      Permite activar una aplicación desactivada o desactivar una aplicación activa.
+      No elimina el registro físicamente.
 
-      No elimina registros físicamente.
-
-      Proceso:
-
-      Application Status
-      ↓
-      Modules
-      ↓
-      Resources
-      ↓
-      Role Permissions
-      ↓
-      Permission Cache
-      ↓
-      JWT
-
-      Los cambios provocan invalidación y reconstrucción del permission cache.
+      Al desactivar la aplicación, sus módulos, recursos y permisos asociados
+      dejan de estar disponibles para las asignaciones RBAC efectivas.
+      El cambio puede invalidar y reconstruir el permission cache de los usuarios afectados.
 
       Permiso requerido:
-
       IAM / APPLICATIONS / 777
       `,
   })
@@ -236,11 +223,15 @@ export class ApplicationsController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Estado actualizado correctamente',
+    description: 'Estado de la aplicación actualizado correctamente',
   })
   @ApiResponse({
     status: 404,
     description: 'Aplicación no encontrada',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Permisos insuficientes',
   })
   updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
     return this.applicationsService.updateStatus(id, dto.active);

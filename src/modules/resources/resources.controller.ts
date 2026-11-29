@@ -199,26 +199,17 @@ export class ResourcesController {
 
   @Patch(':id/status')
   @ApiOperation({
-    summary: 'Soft Delete de rol',
+    summary: 'Activar o desactivar recurso',
     description: `
-      Realiza eliminación lógica mediante la columna active.
+      Cambia el estado lógico del recurso mediante la columna active.
+      Permite activar un recurso desactivado o desactivar un recurso activo.
+      No elimina el registro físicamente.
 
-      No elimina registros físicamente.
-
-      Proceso:
-
-      Resource Status
-      ↓
-      Role Permissions
-      ↓
-      Permission Cache Invalidate
-      ↓
-      Permission Cache Rebuild
-      ↓
-      JWT actualizado
+      Al desactivar el recurso, sus relaciones y permisos asociados dejan
+      de ser efectivos para las operaciones RBAC. El cambio invalida y
+      reconstruye el permission cache antes de actualizar el acceso siguiente.
 
       Permiso requerido:
-
       IAM / RESOURCES / 777
       `,
   })
@@ -228,11 +219,15 @@ export class ResourcesController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Estado actualizado correctamente',
+    description: 'Estado del recurso actualizado correctamente',
   })
   @ApiResponse({
     status: 404,
     description: 'Recurso no encontrado',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Permisos insuficientes',
   })
   @Permissions('IAM', 'RESOURCES', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateResourceStatusDto) {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CommonModule } from '../../common/common.module';
 
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { Permission } from '../permissions/entities/permission.entity';
@@ -7,9 +8,6 @@ import { MenuItemEntity } from './entities/menu-item.entity';
 import { MenuPermissionEntity } from './entities/menu-permission.entity';
 import { Menu } from './entities/menu.entity';
 
-import { AuditContextService } from '../../common/services/audit-context.service';
-import { AuditEntityService } from '../../common/services/audit-entity.service';
-import { AuditLogService } from '../../common/services/audit-log.service';
 import { NavigationController } from './navigation.controller';
 import { NavigationService } from './navigation.service';
 
@@ -20,13 +18,11 @@ import { UserRole } from '../roles/entities/user-role.entity';
 
 @Module({
   imports: [
+    CommonModule,
     TypeOrmModule.forFeature([
       Menu,
       MenuItemEntity,
       MenuPermissionEntity,
-      AuditLogService,
-      AuditContextService,
-      AuditEntityService,
       ModuleEntity,
       Permission,
       UserRole,

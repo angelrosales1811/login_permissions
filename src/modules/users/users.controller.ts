@@ -8,6 +8,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Permissions } from '../auth/decorators/permission.decorator';
+import { AuthService } from '../auth/auth.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 
@@ -19,6 +20,7 @@ import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRoleStatusDto } from './dto/update-user-role-status.dto';
 
 import { NavigationService } from '../navigation/navigation.service';
+import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from './users.service';
 
 @ApiTags('Users')
@@ -28,7 +30,9 @@ import { UsersService } from './users.service';
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
-    private readonly navigationService: NavigationService
+    private readonly navigationService: NavigationService,
+    private readonly sessionsService: SessionsService,
+    private readonly authService: AuthService
   ) {}
 
   @Post()
@@ -96,6 +100,42 @@ export class UsersController {
   @Permissions('IAM', 'USERS', '444')
   findAll() {
     return this.usersService.findAll();
+  }
+
+  @Get(':id/sessions')
+  @ApiOperation({
+    summary: 'Consultar sesiones del usuario',
+    description: 'Obtiene el historial de sesiones asociado al usuario indicado.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID del usuario',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesiones del usuario obtenidas correctamente',
+  })
+  @Permissions('IAM', 'USERS', '444')
+  getUserSessions(@Param('id') id: string) {
+    return this.sessionsService.findByUser(id);
+  }
+
+  @Patch(':id/revoke-all-sessions')
+  @ApiOperation({
+    summary: 'Revocar todas las sesiones del usuario',
+    description: 'Delega en AuthService la revocación de todas las sesiones del usuario.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID del usuario',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesiones del usuario revocadas correctamente',
+  })
+  @Permissions('IAM', 'USERS', '777')
+  revokeAllUserSessions(@Param('id') id: string) {
+    return this.authService.logoutAll(id);
   }
 
   @Get(':id/roles')

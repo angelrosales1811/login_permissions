@@ -4,6 +4,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 
+import { AuthModule } from '../auth/auth.module';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { Application } from '../applications/entities/application.entity';
 import { ModuleResource } from '../modules/entities/module-resource.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
@@ -18,6 +21,7 @@ import { RolePermission } from '../roles/entities/role-permission.entity';
 import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from './entities/user-profile.entity';
+import { SessionsModule } from '../sessions/sessions.module';
 
 @Module({
   imports: [
@@ -35,11 +39,13 @@ import { UserProfile } from './entities/user-profile.entity';
       MenuItemEntity,
       MenuPermissionEntity,
     ]),
+    AuthModule,
     PermissionsModule,
     NavigationModule,
+    SessionsModule,
   ],
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, JwtAuthGuard, PermissionsGuard],
   exports: [UsersService],
 })
 export class UsersModule {}
