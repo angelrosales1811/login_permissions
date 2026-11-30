@@ -69,3 +69,48 @@
   UUID o duplicados que impidan crear los índices.
 - No se agregan endpoints `DELETE`; las relaciones siguen la política de
   [ADR-001](./adr/ADR-001-Politica-Global-SoftDelete.md).
+
+## FASE 0.4 — Auditoría y trazabilidad RBAC
+
+**Estado:** cerrada satisfactoriamente tras la validación post-implementación
+del 2026-11-30.
+
+- La fuente oficial de auditoría es `security.audit_log`; no se crea
+  `public.rbac_audit_log` ni `security.rbac_audit_log`.
+- La migración
+  `docs/database/migrations/2026-11-30-phase-0.4-rbac-audit.sql` valida/
+  normaliza `application_id` como UUID, asigna a registros históricos la
+  aplicación IAM `30aa6643-de90-4dee-845c-687a31dc781f` y aplica `NOT NULL`.
+  También normaliza nombres/acciones históricos. No modifica
+  `public.permissions` ni sus códigos.
+- La migración idempotente
+  `docs/database/migrations/2026-11-30-phase-0.4-audit-resource.sql` crea o
+  reutiliza el módulo `AUDIT` de IAM, el recurso `AUDIT` y su relación
+  `module_resources`; no depende de que el módulo exista previamente.
+- En la validación post-implementación se detectaron las relaciones históricas
+  `IAM → AUDIT` (2026-11-16) y canónica `AUDIT → AUDIT` (2026-11-30). La
+  relación histórica quedó inactiva mediante `active = false`, sin borrado
+  físico; la relación `AUDIT → AUDIT` se conserva activa como fuente de verdad.
+- El backfill de `application_id` se completó, la comprobación de nulos dio
+  cero y la columna quedó en `NOT NULL`.
+- `AuditLogService` es el punto central usado por los servicios. Escribe actor,
+  IP, estado anterior/nuevo, entidad, acción, resultado y aplicación IAM.
+  Los nombres de entidades se guardan en `snake_case`; las relaciones usan
+  `ASSIGN_*`/`REMOVE_*`. Los errores de escritura de auditoría se propagan.
+- `GET /audit/rbac` ofrece filtros y paginación; las rutas
+  `/audit/rbac/entity/:entity` y `/audit/rbac/entity/:entity/:id` reconstruyen
+  el historial completo de una entidad o registro. Requieren JWT y
+  `PermissionsGuard` con `IAM / módulo AUDIT / recurso AUDIT / 444`
+  (`READ_ONLY`). El permiso debe asignarse a los roles autorizados mediante la
+  relación `RolePermission` existente. No se crean códigos ni registros nuevos
+  en `public.permissions`.
+- Swagger documenta filtros, respuestas y el catálogo de acciones auditables.
+- No existe una tabla dedicada de auditoría RBAC: los registros permanecen en
+  `security.audit_log`.
+- La prueba controlada con caché regenerada y un JWT nuevo confirmó el acceso
+  de `admin@crm.com`, incluido el permiso efectivo `777`; `GET /audit/rbac`
+  continuó funcionando sin afectación detectada a autenticación, autorización,
+  caché, JWT ni navegación.
+- La FASE 0.4 queda cerrada. El análisis del hallazgo, la prueba controlada,
+  la decisión de conservar inactiva la relación histórica y las recomendaciones
+  están documentados en el [informe de cierre](./FASE-0.4-CIERRE-AUDITORIA-RBAC.md).

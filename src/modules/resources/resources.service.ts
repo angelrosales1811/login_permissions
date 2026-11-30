@@ -105,10 +105,10 @@ export class ResourcesService {
       const savedRelation = await this.moduleResourceRepository.save(relation);
 
       await this.auditLogService.record({
-        action: AUDIT_ACTIONS.CREATE,
+        action: AUDIT_ACTIONS.MODULE_RESOURCE_ASSIGNED,
         moduleName: 'IAM',
         entityName: AUDIT_ENTITIES.MODULE_RESOURCE,
-        recordId: savedResource.id,
+        recordId: savedRelation.id,
         applicationId: savedResource.application_id,
         newValues: {
           module_id: savedRelation.module_id,

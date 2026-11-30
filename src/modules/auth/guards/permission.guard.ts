@@ -43,7 +43,7 @@ export class PermissionsGuard implements CanActivate {
     }
   }
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const metadata = this.reflector.getAllAndOverride<PermissionMetadata>('permission', [
       context.getHandler(),
       context.getClass(),
@@ -70,12 +70,13 @@ export class PermissionsGuard implements CanActivate {
     const permissions = user.permissions?.[application];
 
     if (!permissions) {
-      void this.auditLogService.record({
+      await this.auditLogService.record({
         userId: user.id,
         action: AUDIT_ACTIONS.PERMISSION_DENIED,
         moduleName: resource,
         entityName: AUDIT_ENTITIES.USER,
         recordId: user.id,
+        success: false,
         newValues: {
           application,
           resource,
@@ -92,12 +93,13 @@ export class PermissionsGuard implements CanActivate {
     const resourcePermissions = permissions[resource];
 
     if (!resourcePermissions) {
-      void this.auditLogService.record({
+      await this.auditLogService.record({
         userId: user.id,
         action: AUDIT_ACTIONS.PERMISSION_DENIED,
         moduleName: resource,
         entityName: AUDIT_ENTITIES.USER,
         recordId: user.id,
+        success: false,
         newValues: {
           application,
           resource,
@@ -107,19 +109,19 @@ export class PermissionsGuard implements CanActivate {
           method: request.method,
         },
       });
-      ///////////
       throw new ForbiddenException('Resource denied');
     }
 
     const hasPermission = this.hasPermissionLevel(resourcePermissions, permissionCode);
 
     if (!hasPermission) {
-      void this.auditLogService.record({
+      await this.auditLogService.record({
         userId: user.id,
         action: AUDIT_ACTIONS.PERMISSION_DENIED,
         moduleName: resource,
         entityName: AUDIT_ENTITIES.USER,
         recordId: user.id,
+        success: false,
         newValues: {
           application,
           resource,

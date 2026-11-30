@@ -87,6 +87,26 @@ unique relationship indexes. Review pre-existing invalid audit values or
 duplicates before applying it:
 `docs/database/migrations/2026-11-29-phase-0.3-relationship-lifecycle.sql`.
 
+RBAC audit events use the existing `security.audit_log` table; no dedicated
+`rbac_audit_log` table is created. Apply
+`docs/database/migrations/2026-11-30-phase-0.4-rbac-audit.sql` to normalize and
+backfill `application_id` to IAM (`30aa6643-de90-4dee-845c-687a31dc781f`).
+Apply `docs/database/migrations/2026-11-30-phase-0.4-audit-resource.sql` to
+create or reuse the `AUDIT` module and resource, then create their
+`module_resources` relationship. Audit reads require the existing `READ_ONLY`
+permission code `444`; grant it to authorized roles through the existing
+RolePermission relationship. No permission catalog entries or codes are added
+or changed. See the
+[technical roadmap](./docs/roadmap-arquitectonico.md#fase-04-auditoría-y-trazabilidad-rbac)
+for filters, available routes, and audited actions.
+
+Post-implementation validation found a legacy `IAM → AUDIT` module-resource
+relation alongside the canonical `AUDIT → AUDIT` relation. The legacy relation
+was logically deactivated, not deleted, and controlled verification confirmed
+that administrator access and `GET /audit/rbac` remained functional. See the
+[FASE 0.4 closure report](./docs/FASE-0.4-CIERRE-AUDITORIA-RBAC.md) for the
+findings, evidence, architectural decision, and follow-up recommendations.
+
 ## Project setup
 
 ```bash

@@ -3,6 +3,7 @@ import { ExecutionContext, Injectable } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 
 import { RequestContextService } from '../../../common/context/request-context.service';
+import { IAM_APPLICATION_ID } from '../../../common/constants/iam-application.constant';
 
 import { AuthUser } from '../interfaces/auth-user.interface';
 
@@ -26,7 +27,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
       this.requestContextService.setModuleName('AUTH');
 
-      this.requestContextService.setApplicationId('IAM');
+      this.requestContextService.setApplicationId(IAM_APPLICATION_ID);
     }
 
     return result;

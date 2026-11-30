@@ -7,7 +7,10 @@ import { UserAccessLog } from './entities/user-access-log.entity';
 import { Injectable } from '@nestjs/common';
 
 import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
+import { IAM_APPLICATION_ID } from '../../common/constants/iam-application.constant';
 import { CreateAuditDto } from './dto/create-audit.dto';
+import { AuditResponseDto } from './dto/audit-response.dto';
+import { GetAuditQueryDto } from './dto/get-audit-query.dto';
 import { UpdateAuditDto } from './dto/update-audit.dto';
 
 @Injectable()
@@ -68,6 +71,90 @@ export class AuditService {
       page,
       limit,
       items,
+    };
+  }
+
+  async getRbacHistory(filters: GetAuditQueryDto) {
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 50;
+    const query = this.auditRepository.createQueryBuilder('audit');
+
+    query.andWhere('audit.application_id = :applicationId', {
+      applicationId: filters.applicationId ?? IAM_APPLICATION_ID,
+    });
+
+    if (filters.entity) {
+      query.andWhere('LOWER(audit.entity_name) = LOWER(:entity)', {
+        entity: filters.entity,
+      });
+    }
+    if (filters.action) {
+      query.andWhere('UPPER(audit.action) = UPPER(:action)', {
+        action: filters.action,
+      });
+    }
+    if (filters.userId) {
+      query.andWhere('audit.user_id = :userId', { userId: filters.userId });
+    }
+    if (filters.from) {
+      query.andWhere('audit.created_at >= :from', { from: filters.from });
+    }
+    if (filters.to) {
+      query.andWhere('audit.created_at <= :to', { to: filters.to });
+    }
+
+    const [items, total] = await query
+      .orderBy('audit.created_at', 'DESC')
+      .addOrderBy('audit.id', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      total,
+      page,
+      limit,
+      items: items.map((item) => this.toAuditResponse(item)),
+    };
+  }
+
+  async getRbacEntityHistory(entity: string): Promise<AuditResponseDto[]> {
+    const items = await this.auditRepository
+      .createQueryBuilder('audit')
+      .where('audit.application_id = :applicationId', { applicationId: IAM_APPLICATION_ID })
+      .andWhere('LOWER(audit.entity_name) = LOWER(:entity)', { entity })
+      .orderBy('audit.created_at', 'DESC')
+      .addOrderBy('audit.id', 'DESC')
+      .getMany();
+    return items.map((item) => this.toAuditResponse(item));
+  }
+
+  async getRbacRecordHistory(entity: string, id: string): Promise<AuditResponseDto[]> {
+    const items = await this.auditRepository
+      .createQueryBuilder('audit')
+      .where('audit.application_id = :applicationId', { applicationId: IAM_APPLICATION_ID })
+      .andWhere('LOWER(audit.entity_name) = LOWER(:entity)', { entity })
+      .andWhere('audit.record_id = :recordId', { recordId: id })
+      .orderBy('audit.created_at', 'DESC')
+      .addOrderBy('audit.id', 'DESC')
+      .getMany();
+    return items.map((item) => this.toAuditResponse(item));
+  }
+
+  private toAuditResponse(item: AuditLog): AuditResponseDto {
+    return {
+      id: item.id,
+      userId: item.userId,
+      moduleName: item.moduleName,
+      entityName: item.entityName,
+      recordId: item.recordId,
+      action: item.action,
+      oldValues: item.oldValues,
+      newValues: item.newValues,
+      ip: item.ip,
+      createdAt: item.created_at,
+      applicationId: item.applicationId,
+      success: item.success,
     };
   }
 

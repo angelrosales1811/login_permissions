@@ -25,6 +25,12 @@ export class AuditHistoryResponseDto {
   @ApiProperty()
   createdAt?: Date;
 
+  @ApiProperty()
+  applicationId?: string;
+
+  @ApiProperty()
+  success?: boolean;
+
   @ApiProperty({
     type: Object,
   })

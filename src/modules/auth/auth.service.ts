@@ -400,7 +400,7 @@ export class AuthService {
       return false;
     }
 
-    await this.userRoleRepository.save({
+    const userRole = await this.userRoleRepository.save({
       user_id: userId,
       role_id: guestRole.id,
       active: true,
@@ -414,7 +414,7 @@ export class AuthService {
       action: AUDIT_ACTIONS.ASSIGN_GUEST_ROLE,
       moduleName: 'AUTH',
       entityName: AUDIT_ENTITIES.USER_ROLE,
-      recordId: userId,
+      recordId: userRole.id,
       newValues: {
         roleId: guestRole.id,
       },

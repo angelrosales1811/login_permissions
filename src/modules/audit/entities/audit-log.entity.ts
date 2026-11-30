@@ -70,7 +70,7 @@ export class AuditLog {
 
   @Column({
     name: 'application_id',
-    nullable: true,
+    type: 'uuid',
   })
-  applicationId?: string;
+  applicationId!: string;
 }
