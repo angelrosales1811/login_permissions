@@ -17,6 +17,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -53,9 +54,12 @@ import { CatalogRelationsService } from '../catalog-insights/catalog-relations.s
 import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import { AssignRoleModuleDto } from './dto/assign-role-module.dto';
 import { AssignRolePermissionDto } from './dto/assign-role-permission.dto';
+import { AssignRoleMenuDto } from './dto/assign-role-menu.dto';
 import { UpdateRoleModuleStatusDto } from './dto/update-role-module-status.dto';
+import { UpdateRoleMenuStatusDto } from './dto/update-role-menu-status.dto';
 import { UpdateRolePermissionStatusDto } from './dto/update-role-permission-status.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { UpdateRoleMenusDto } from './dto/update-role-menus.dto';
 import { RolesService } from './roles.service';
 
 @ApiTags('Roles')
@@ -320,6 +324,55 @@ export class RolesController {
   })
   getRolePermissions(@Param('id') id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRolePermissions(id, query);
+  }
+
+  @Get(':id/menus')
+  @Permissions('app_aim', 'resource_iam_roles', '444')
+  @ApiOperation({ summary: 'Consultar menús asignados al rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiQuery({ name: 'active', required: false })
+  @ApiQuery({ name: 'includeInactive', required: false })
+  @ApiOkResponse({ description: 'Asignaciones de menú del rol.' })
+  getRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
+    return this.rolesService.getRoleMenus(id, query);
+  }
+
+  @Post(':id/menus')
+  @Permissions('app_aim', 'resource_iam_roles', '644')
+  @ApiOperation({ summary: 'Asignar un menú al rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiBody({ type: AssignRoleMenuDto })
+  @ApiCreatedResponse({ description: 'Menú asignado al rol.' })
+  @ApiNotFoundResponse({ description: 'Rol o menú no encontrado o inactivo.' })
+  assignRoleMenu(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignRoleMenuDto) {
+    return this.rolesService.assignRoleMenu(id, dto);
+  }
+
+  @Put(':id/menus')
+  @Permissions('app_aim', 'resource_iam_roles', '644')
+  @ApiOperation({ summary: 'Reemplazar todos los menús asignados al rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiBody({ type: UpdateRoleMenusDto })
+  @ApiOkResponse({ description: 'Asignaciones de menú reemplazadas.' })
+  @ApiNotFoundResponse({ description: 'Rol o menú no encontrado o inactivo.' })
+  updateRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRoleMenusDto) {
+    return this.rolesService.updateRoleMenus(id, dto);
+  }
+
+  @Patch(':id/menus/:menuId/status')
+  @Permissions('app_aim', 'resource_iam_roles', '777')
+  @ApiOperation({ summary: 'Activar o desactivar la asignación de menú del rol' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiParam({ name: 'menuId', description: 'UUID del menú', format: 'uuid' })
+  @ApiBody({ type: UpdateRoleMenuStatusDto })
+  @ApiOkResponse({ description: 'Estado de la asignación actualizado.' })
+  @ApiNotFoundResponse({ description: 'Asignación, rol o menú no encontrado.' })
+  updateRoleMenuStatus(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Body() dto: UpdateRoleMenuStatusDto
+  ) {
+    return this.rolesService.updateRoleMenuStatus(id, menuId, dto.active);
   }
 
   @Post(':id/permissions')

@@ -5,8 +5,6 @@ import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
 import { Application } from '../applications/entities/application.entity';
 import { AuthService } from '../auth/auth.service';
-import { MenuItemEntity } from '../navigation/entities/menu-item.entity';
-import { MenuPermissionEntity } from '../navigation/entities/menu-permission.entity';
 import { NavigationService } from '../navigation/navigation.service';
 import { ModuleResource } from '../modules/entities/module-resource.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
@@ -72,8 +70,6 @@ describe('UsersService individual lifecycle', () => {
       RoleModule,
       ModuleResource,
       RolePermission,
-      MenuItemEntity,
-      MenuPermissionEntity,
       Application,
       ModuleEntity,
       Resource,

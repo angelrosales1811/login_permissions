@@ -84,6 +84,21 @@ const actionCases = [
     entity: AUDIT_ENTITIES.MENU_PERMISSION,
     expected: 'REMOVE_MENU',
   },
+  {
+    action: AUDIT_ACTIONS.ROLE_MENU_ASSIGNED,
+    entity: AUDIT_ENTITIES.ROLE_MENU,
+    expected: 'ROLE_MENU_ASSIGNED',
+  },
+  {
+    action: AUDIT_ACTIONS.ROLE_MENU_DEACTIVATED,
+    entity: AUDIT_ENTITIES.ROLE_MENU,
+    expected: 'ROLE_MENU_DEACTIVATED',
+  },
+  {
+    action: AUDIT_ACTIONS.ROLE_MENU_REACTIVATED,
+    entity: AUDIT_ENTITIES.ROLE_MENU,
+    expected: 'ROLE_MENU_REACTIVATED',
+  },
 ];
 
 describe('RBAC audit integration', () => {
@@ -93,8 +108,8 @@ describe('RBAC audit integration', () => {
     };
     const reflector = new Reflector();
     expect(reflector.get('permission', AuditController)).toEqual({
-      application: 'IAM',
-      resource: 'AUDIT',
+      application: 'app_aim',
+      resource: 'resource_iam_audit',
       permissionCode: '444',
     });
     const guard = new PermissionsGuard(
@@ -114,7 +129,7 @@ describe('RBAC audit integration', () => {
             email: 'reader@example.test',
             sessionId: 'session-id',
             roles: ['READ_ONLY'],
-            permissions: { IAM: { AUDIT: ['444'] } },
+            permissions: { app_aim: { resource_iam_audit: ['444'] } },
           },
           originalUrl: '/api/v1/audit/rbac',
           method: 'GET',

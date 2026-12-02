@@ -19,6 +19,7 @@ const ENTITY_NAMES: Record<string, string> = {
   USER_ROLE: 'user_roles',
   ROLE_MODULE: 'role_modules',
   ROLE_PERMISSION: 'role_permissions',
+  ROLE_MENU: 'role_menus',
   MODULE_RESOURCE: 'module_resources',
   MENU_PERMISSION: 'menu_permissions',
 };
@@ -28,6 +29,7 @@ const RELATION_ACTIONS: Record<string, { assign: string; remove: string }> = {
   role_modules: { assign: 'ASSIGN_MODULE', remove: 'REMOVE_MODULE' },
   module_resources: { assign: 'ASSIGN_RESOURCE', remove: 'REMOVE_RESOURCE' },
   role_permissions: { assign: 'ASSIGN_PERMISSION', remove: 'REMOVE_PERMISSION' },
+  role_menus: { assign: 'ASSIGN_MENU', remove: 'REMOVE_MENU' },
   menu_permissions: { assign: 'ASSIGN_MENU', remove: 'REMOVE_MENU' },
 };
 
@@ -39,6 +41,10 @@ function normalizeEntityName(entityName?: string): string | undefined {
 }
 
 function normalizeAction(action: string, entityName?: string): string {
+  if (entityName === 'role_menus' && action.startsWith('ROLE_MENU_')) {
+    return action;
+  }
+
   const relationActions = entityName ? RELATION_ACTIONS[entityName] : undefined;
   if (relationActions) {
     if (

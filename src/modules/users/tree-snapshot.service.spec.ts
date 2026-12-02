@@ -75,6 +75,31 @@ describe('TreeSnapshotService', () => {
     expect(query.mock.calls[1][1]).toEqual(['user-1', '5', '3', '{"value":"fresh"}']);
   });
 
+  it('reconstruye snapshots cuando cambia la revision individual del usuario', async () => {
+    const query = jest.mocked(dataSource.query);
+    query
+      .mockResolvedValueOnce([
+        {
+          global_revision: '5',
+          user_revision: '4',
+          snapshot_global_revision: '5',
+          snapshot_user_revision: '3',
+          payload: { value: 'stale' },
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    const buildLive = jest.fn().mockResolvedValue({ value: 'fresh' });
+
+    await expect(service.getOrBuild('user-1', isPayload, buildLive)).resolves.toEqual({
+      payload: { value: 'fresh' },
+      cacheHit: false,
+    });
+
+    expect(buildLive).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls[1][1]).toEqual(['user-1', '5', '4', '{"value":"fresh"}']);
+  });
+
   it('devuelve el resultado live y registra el error si falla la lectura cacheada', async () => {
     const query = jest.mocked(dataSource.query);
     query.mockRejectedValueOnce(new Error('cache table unavailable'));

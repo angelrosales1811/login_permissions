@@ -70,6 +70,7 @@ export class CatalogRelationsService {
       WHERE (
         EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = r.id AND rp.application_id = $1${a('rp', includeInactive)})
+        OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
       )${a('r', includeInactive)}
       UNION
       SELECT 'related_modules', m.id::text, m.external_name, m.active, NULL::text, NULL::text
@@ -104,6 +105,7 @@ export class CatalogRelationsService {
           AND (
             EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
             OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = r.id AND rp.application_id = $1${a('rp', includeInactive)})
+            OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
           )
       )${a('u', includeInactive)}
     `;
@@ -124,6 +126,7 @@ export class CatalogRelationsService {
       WHERE (
         EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = $1 AND rm.application_id = app.id${a('rm', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = $1 AND rp.application_id = app.id${a('rp', includeInactive)})
+        OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = $1 AND rm.application_id = app.id${a('rm', includeInactive)})
       )${a('app', includeInactive)}
       UNION
       SELECT 'related_modules', m.id::text, m.external_name, m.active, NULL::text, NULL::text
@@ -143,19 +146,14 @@ export class CatalogRelationsService {
       WHERE rp.role_id = $1${a('rp', includeInactive)}
       UNION
       SELECT 'related_menus', menu.id::text, menu.external_name, menu.active, NULL::text, NULL::text
-      FROM public.role_permissions rp
-      JOIN public.menu_permissions mp ON mp.permission_id = rp.permission_id
-        AND mp.application_id = rp.application_id${a('mp', includeInactive)}
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
-      JOIN public.menus menu ON menu.id = mi.menu_id${a('menu', includeInactive)}
-      WHERE rp.role_id = $1${a('rp', includeInactive)}
+      FROM public.role_menus rmenu
+      JOIN public.menus menu ON menu.id = rmenu.menu_id${a('menu', includeInactive)}
+      WHERE rmenu.role_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
-      FROM public.role_permissions rp
-      JOIN public.menu_permissions mp ON mp.permission_id = rp.permission_id
-        AND mp.application_id = rp.application_id${a('mp', includeInactive)}
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
-      WHERE rp.role_id = $1${a('rp', includeInactive)}
+      FROM public.role_menus rmenu
+      JOIN public.menu_items mi ON mi.menu_id = rmenu.menu_id${a('mi', includeInactive)}
+      WHERE rmenu.role_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
       FROM public.user_roles ur
@@ -248,17 +246,14 @@ export class CatalogRelationsService {
       UNION
       SELECT 'related_menus', menu.id::text, menu.external_name, menu.active, NULL::text, NULL::text
       FROM public.role_permissions rp
-      JOIN public.menu_permissions mp ON mp.permission_id = rp.permission_id
-        AND mp.application_id = rp.application_id${a('mp', includeInactive)}
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
-      JOIN public.menus menu ON menu.id = mi.menu_id${a('menu', includeInactive)}
+      JOIN public.role_menus rmenu ON rmenu.role_id = rp.role_id${a('rmenu', includeInactive)}
+      JOIN public.menus menu ON menu.id = rmenu.menu_id${a('menu', includeInactive)}
       WHERE rp.resource_id = $1${a('rp', includeInactive)}
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
       FROM public.role_permissions rp
-      JOIN public.menu_permissions mp ON mp.permission_id = rp.permission_id
-        AND mp.application_id = rp.application_id${a('mp', includeInactive)}
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
+      JOIN public.role_menus rmenu ON rmenu.role_id = rp.role_id${a('rmenu', includeInactive)}
+      JOIN public.menu_items mi ON mi.menu_id = rmenu.menu_id${a('mi', includeInactive)}
       WHERE rp.resource_id = $1${a('rp', includeInactive)}
       UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
@@ -302,17 +297,6 @@ export class CatalogRelationsService {
       JOIN public.modules m ON m.id = rm.module_id${a('m', includeInactive)}
       WHERE rp.permission_id = $1${a('rp', includeInactive)}
       UNION
-      SELECT 'related_menus', menu.id::text, menu.external_name, menu.active, NULL::text, NULL::text
-      FROM public.menu_permissions mp
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
-      JOIN public.menus menu ON menu.id = mi.menu_id${a('menu', includeInactive)}
-      WHERE mp.permission_id = $1${a('mp', includeInactive)}
-      UNION
-      SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
-      FROM public.menu_permissions mp
-      JOIN public.menu_items mi ON mi.id = mp.menu_item_id${a('mi', includeInactive)}
-      WHERE mp.permission_id = $1${a('mp', includeInactive)}
-      UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
       FROM public.user_profiles u
       JOIN public.user_roles ur ON ur.user_id = u.id${a('ur', includeInactive)}
@@ -343,27 +327,22 @@ export class CatalogRelationsService {
       WHERE mi.menu_id = $1${a('mi', includeInactive)}
       UNION
       SELECT 'related_roles', r.id::text, r.external_name, r.active, NULL::text, NULL::text
-      FROM public.menu_items mi
-      JOIN public.menu_permissions mp ON mp.menu_item_id = mi.id${a('mp', includeInactive)}
-      JOIN public.role_permissions rp ON rp.permission_id = mp.permission_id
-        AND rp.application_id = mp.application_id${a('rp', includeInactive)}
-      JOIN public.roles r ON r.id = rp.role_id${a('r', includeInactive)}
-      WHERE mi.menu_id = $1${a('mi', includeInactive)}
+      FROM public.role_menus rmenu
+      JOIN public.roles r ON r.id = rmenu.role_id${a('r', includeInactive)}
+      WHERE rmenu.menu_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_resources', res.id::text, res.external_name, res.active, NULL::text, NULL::text
-      FROM public.menu_items mi
-      JOIN public.menu_permissions mp ON mp.menu_item_id = mi.id${a('mp', includeInactive)}
-      JOIN public.role_permissions rp ON rp.permission_id = mp.permission_id
-        AND rp.application_id = mp.application_id${a('rp', includeInactive)}
+      FROM public.role_menus rmenu
+      JOIN public.role_permissions rp ON rp.role_id = rmenu.role_id${a('rp', includeInactive)}
       JOIN public.resources res ON res.id = rp.resource_id${a('res', includeInactive)}
-      WHERE mi.menu_id = $1${a('mi', includeInactive)}
+      WHERE rmenu.menu_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_permissions', p.id::text, p.external_name || ' (' || p.permission_code || ')',
         p.active, NULL::text, NULL::text
-      FROM public.menu_items mi
-      JOIN public.menu_permissions mp ON mp.menu_item_id = mi.id${a('mp', includeInactive)}
-      JOIN public.permissions p ON p.id = mp.permission_id${a('p', includeInactive)}
-      WHERE mi.menu_id = $1${a('mi', includeInactive)}
+      FROM public.role_menus rmenu
+      JOIN public.role_permissions rp ON rp.role_id = rmenu.role_id${a('rp', includeInactive)}
+      JOIN public.permissions p ON p.id = rp.permission_id${a('p', includeInactive)}
+      WHERE rmenu.menu_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
       FROM public.menu_items mi
@@ -373,14 +352,8 @@ export class CatalogRelationsService {
       FROM public.user_profiles u
       JOIN public.user_roles ur ON ur.user_id = u.id${a('ur', includeInactive)}
       JOIN public.roles r ON r.id = ur.role_id${a('r', includeInactive)}
-      JOIN public.role_modules rm ON rm.role_id = r.id${a('rm', includeInactive)}
-      JOIN public.menu_items mi ON mi.module_id = rm.module_id${a('mi', includeInactive)}
-      JOIN public.menu_permissions mp ON mp.menu_item_id = mi.id${a('mp', includeInactive)}
-      JOIN security.permission_cache pc ON pc.user_id = u.id
-        AND pc.permission_id = mp.permission_id
-        AND pc.application_id = mi.application_id${a('pc', includeInactive)}
-      WHERE mi.menu_id = $1
-        AND mp.application_id = mi.application_id${a('u', includeInactive)}
+      JOIN public.role_menus rmenu ON rmenu.role_id = r.id${a('rmenu', includeInactive)}
+      WHERE rmenu.menu_id = $1${a('u', includeInactive)}
     `;
 
     return this.queryRelations('menu', id, sql, includeInactive);
@@ -401,6 +374,7 @@ export class CatalogRelationsService {
       WHERE (
         EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = r.id AND rp.application_id = $1${a('rp', includeInactive)})
+        OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
       )${a('u', includeInactive)}
       ORDER BY id
     `;
@@ -432,13 +406,8 @@ export class CatalogRelationsService {
       FROM public.user_profiles u
       JOIN public.user_roles ur ON ur.user_id = u.id${a('ur', includeInactive)}
       JOIN public.roles r ON r.id = ur.role_id${a('r', includeInactive)}
-      JOIN public.role_modules rm ON rm.role_id = r.id${a('rm', includeInactive)}
-      JOIN public.menu_items mi ON mi.module_id = rm.module_id${a('mi', includeInactive)}
-      JOIN public.menu_permissions mp ON mp.menu_item_id = mi.id
-        AND mp.application_id = mi.application_id${a('mp', includeInactive)}
-      JOIN security.permission_cache pc ON pc.user_id = u.id
-        AND pc.permission_id = mp.permission_id AND pc.application_id = mi.application_id${a('pc', includeInactive)}
-      WHERE mi.menu_id = $1${a('u', includeInactive)}
+      JOIN public.role_menus rmenu ON rmenu.role_id = r.id${a('rmenu', includeInactive)}
+      WHERE rmenu.menu_id = $1${a('u', includeInactive)}
       ORDER BY id
     `;
 

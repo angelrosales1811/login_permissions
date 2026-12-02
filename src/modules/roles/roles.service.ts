@@ -18,6 +18,8 @@ import { RoleModule } from '../modules/entities/role-module.entity';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
+import { RoleMenu } from './entities/role-menu.entity';
+import { Menu } from '../navigation/entities/menu.entity';
 
 import { PermissionMatrixResponseDto } from './dto/permission-matrix-response.dto';
 
@@ -38,6 +40,8 @@ import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AssignRoleModuleDto } from './dto/assign-role-module.dto';
 import { AssignRolePermissionDto } from './dto/assign-role-permission.dto';
+import { AssignRoleMenuDto } from './dto/assign-role-menu.dto';
+import { UpdateRoleMenusDto } from './dto/update-role-menus.dto';
 import {
   calculateRelationshipDiff,
   createRelationshipImpactResponse,
@@ -52,6 +56,12 @@ export class RolesService {
 
     @InjectRepository(Role)
     private readonly roleRepository: Repository<Role>,
+
+    @InjectRepository(RoleMenu)
+    private readonly roleMenuRepository: Repository<RoleMenu>,
+
+    @InjectRepository(Menu)
+    private readonly menuRepository: Repository<Menu>,
 
     // @InjectRepository(PermissionCache)
     // private readonly permissionCacheRepository: Repository<PermissionCache>,
@@ -317,6 +327,218 @@ export class RolesService {
     return this.rolePermissionRepository.find({
       where,
     });
+  }
+
+  async getRoleMenus(roleId: string, query?: CatalogFilterDto): Promise<RoleMenu[]> {
+    await this.findOne(roleId);
+
+    const where: { role_id: string; active?: boolean } = { role_id: roleId };
+    if (!query?.includeInactive) {
+      where.active = query?.active !== undefined ? query.active : true;
+    }
+
+    return this.roleMenuRepository.find({ where });
+  }
+
+  async assignRoleMenu(roleId: string, dto: AssignRoleMenuDto): Promise<RoleMenu> {
+    await this.findActiveRoleOrThrow(roleId);
+    const menu = await this.menuRepository.findOne({
+      where: { id: dto.menuId, active: true },
+    });
+    if (!menu) {
+      throw new NotFoundException(`Menu ${dto.menuId} not found or inactive`);
+    }
+
+    const existing = await this.roleMenuRepository.findOne({
+      where: { role_id: roleId, menu_id: dto.menuId },
+    });
+    const context = this.auditContextService.getContext();
+
+    if (existing?.active) {
+      return existing;
+    }
+
+    if (existing) {
+      const oldValues = { roleId, menuId: dto.menuId, active: false };
+      existing.application_id = menu.applicationId;
+      existing.active = true;
+      this.auditEntityService.applyUpdateAudit(existing, context);
+      const saved = await this.roleMenuRepository.save(existing);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.ROLE_MENU_REACTIVATED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_MENU,
+        recordId: saved.id,
+        applicationId: saved.application_id,
+        oldValues,
+        newValues: { roleId, menuId: dto.menuId, active: true },
+      });
+      return saved;
+    }
+
+    const relation = this.roleMenuRepository.create({
+      role_id: roleId,
+      menu_id: dto.menuId,
+      application_id: menu.applicationId,
+      active: true,
+    });
+    this.auditEntityService.applyCreationAudit(relation, context);
+    const saved = await this.roleMenuRepository.save(relation);
+    await this.auditLogService.record({
+      action: AUDIT_ACTIONS.ROLE_MENU_ASSIGNED,
+      moduleName: 'IAM',
+      entityName: AUDIT_ENTITIES.ROLE_MENU,
+      recordId: saved.id,
+      applicationId: saved.application_id,
+      newValues: { roleId, menuId: dto.menuId, active: true },
+    });
+    return saved;
+  }
+
+  async updateRoleMenuStatus(roleId: string, menuId: string, active: boolean): Promise<RoleMenu> {
+    const relation = await this.roleMenuRepository.findOne({
+      where: { role_id: roleId, menu_id: menuId },
+    });
+    if (!relation) {
+      throw new NotFoundException('RoleMenu relation not found');
+    }
+    if (relation.active === active) {
+      return relation;
+    }
+
+    if (active) {
+      await this.findActiveRoleOrThrow(roleId);
+      const menu = await this.menuRepository.findOne({
+        where: { id: menuId, active: true },
+      });
+      if (!menu) {
+        throw new NotFoundException(`Menu ${menuId} not found or inactive`);
+      }
+      relation.application_id = menu.applicationId;
+    }
+
+    const previousStatus = relation.active;
+    relation.active = active;
+    this.auditEntityService.applyUpdateAudit(relation, this.auditContextService.getContext());
+    const updated = await this.roleMenuRepository.save(relation);
+    await this.auditLogService.record({
+      action: active ? AUDIT_ACTIONS.ROLE_MENU_REACTIVATED : AUDIT_ACTIONS.ROLE_MENU_DEACTIVATED,
+      moduleName: 'IAM',
+      entityName: AUDIT_ENTITIES.ROLE_MENU,
+      recordId: updated.id,
+      applicationId: updated.application_id,
+      oldValues: { roleId, menuId, active: previousStatus },
+      newValues: { roleId, menuId, active },
+    });
+    return updated;
+  }
+
+  async updateRoleMenus(roleId: string, dto: UpdateRoleMenusDto): Promise<void> {
+    await this.findActiveRoleOrThrow(roleId);
+    if (new Set(dto.menuIds).size !== dto.menuIds.length) {
+      throw new BadRequestException('menuIds must not contain duplicates');
+    }
+
+    const allRelations = await this.roleMenuRepository.find({
+      where: { role_id: roleId },
+    });
+    const currentRelations = allRelations.filter((relation) => relation.active);
+    const diff = calculateRelationshipDiff(
+      currentRelations.map((relation) => relation.menu_id),
+      dto.menuIds,
+      'menu'
+    );
+    const menus = diff.incoming.length
+      ? await this.menuRepository.find({
+          where: { id: In(diff.incoming), active: true },
+        })
+      : [];
+    if (menus.length !== diff.incoming.length) {
+      const activeMenuIds = new Set(menus.map((menu) => menu.id));
+      const missingMenuId = diff.incoming.find((menuId) => !activeMenuIds.has(menuId));
+      throw new NotFoundException(`Menu ${missingMenuId} not found or inactive`);
+    }
+
+    const relationByMenu = new Map(allRelations.map((relation) => [relation.menu_id, relation]));
+    const menuById = new Map(menus.map((menu) => [menu.id, menu]));
+    const context = this.auditContextService.getContext();
+
+    for (const menuId of diff.toDeactivate) {
+      const relation = relationByMenu.get(menuId);
+      if (!relation) {
+        throw new Error(`Missing role-menu relation for menu ${menuId}`);
+      }
+      const oldValues = { roleId, menuId, active: relation.active };
+      relation.active = false;
+      this.auditEntityService.applyUpdateAudit(relation, context);
+      const saved = await this.roleMenuRepository.save(relation);
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.ROLE_MENU_DEACTIVATED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_MENU,
+        recordId: saved.id,
+        applicationId: saved.application_id,
+        oldValues,
+        newValues: { roleId, menuId, active: false },
+      });
+    }
+
+    for (const menuId of diff.toAdd) {
+      const menu = menuById.get(menuId);
+      if (!menu) {
+        throw new Error(`Missing validated menu ${menuId}`);
+      }
+      const existing = relationByMenu.get(menuId);
+      if (existing) {
+        const oldValues = {
+          roleId,
+          menuId,
+          applicationId: existing.application_id,
+          active: existing.active,
+        };
+        existing.application_id = menu.applicationId;
+        existing.active = true;
+        this.auditEntityService.applyUpdateAudit(existing, context);
+        const saved = await this.roleMenuRepository.save(existing);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_MENU_REACTIVATED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_MENU,
+          recordId: saved.id,
+          applicationId: saved.application_id,
+          oldValues,
+          newValues: { roleId, menuId, applicationId: menu.applicationId, active: true },
+        });
+      } else {
+        const relation = this.roleMenuRepository.create({
+          role_id: roleId,
+          menu_id: menuId,
+          application_id: menu.applicationId,
+          active: true,
+        });
+        this.auditEntityService.applyCreationAudit(relation, context);
+        const saved = await this.roleMenuRepository.save(relation);
+        await this.auditLogService.record({
+          action: AUDIT_ACTIONS.ROLE_MENU_ASSIGNED,
+          moduleName: 'IAM',
+          entityName: AUDIT_ENTITIES.ROLE_MENU,
+          recordId: saved.id,
+          applicationId: saved.application_id,
+          newValues: { roleId, menuId, applicationId: menu.applicationId, active: true },
+        });
+      }
+    }
+
+    if (diff.toAdd.length > 0 || diff.toDeactivate.length > 0) {
+      await this.auditLogService.record({
+        action: AUDIT_ACTIONS.BULK_RELATIONSHIP_REPLACED,
+        moduleName: 'IAM',
+        entityName: AUDIT_ENTITIES.ROLE_MENU,
+        recordId: roleId,
+        oldValues: { menuIds: currentRelations.map((relation) => relation.menu_id) },
+        newValues: { menuIds: diff.incoming },
+      });
+    }
   }
 
   async assignRolePermission(

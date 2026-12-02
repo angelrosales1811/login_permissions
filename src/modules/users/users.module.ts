@@ -11,8 +11,6 @@ import { Application } from '../applications/entities/application.entity';
 import { ModuleResource } from '../modules/entities/module-resource.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
-import { MenuItemEntity } from '../navigation/entities/menu-item.entity';
-import { MenuPermissionEntity } from '../navigation/entities/menu-permission.entity';
 import { NavigationModule } from '../navigation/navigation.module';
 import { Permission } from '../permissions/entities/permission.entity';
 import { PermissionsModule } from '../permissions/permissions.module';
@@ -37,8 +35,6 @@ import { TreeSnapshotService } from './tree-snapshot.service';
       ModuleEntity,
       Resource,
       Permission,
-      MenuItemEntity,
-      MenuPermissionEntity,
     ]),
     AuthModule,
     PermissionsModule,

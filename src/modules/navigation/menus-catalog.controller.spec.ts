@@ -7,6 +7,7 @@ import { RequestContextService } from '../../common/context/request-context.serv
 import { AuditLogService } from '../../common/services/audit-log.service';
 import { NavigationService } from './navigation.service';
 import { MenusCatalogController } from './menus-catalog.controller';
+import { GoneException } from '@nestjs/common';
 
 describe('MenusCatalogController relationship endpoints', () => {
   let controller: MenusCatalogController;
@@ -33,21 +34,13 @@ describe('MenusCatalogController relationship endpoints', () => {
     controller = app.get(MenusCatalogController);
   });
 
-  it('delegates the menu permission impact request without mutation', async () => {
-    const dto = { permissionIds: ['permission-id'] };
-    await controller.getPermissionImpact('menu-id', dto);
-
-    expect(navigationService.getMenuPermissionsImpact).toHaveBeenCalledWith('menu-id', dto);
+  it('marks the old permission impact route as gone', () => {
+    expect(() => controller.getPermissionImpact('menu-id', {})).toThrow(GoneException);
   });
 
-  it('delegates relationship status with the requested active state', async () => {
-    const dto = { active: false };
-    await controller.updatePermissionStatus('menu-id', 'permission-id', dto);
-
-    expect(navigationService.updateMenuPermissionStatusForMenu).toHaveBeenCalledWith(
-      'menu-id',
-      'permission-id',
-      false
+  it('marks the old permission status route as gone', () => {
+    expect(() => controller.updatePermissionStatus('menu-id', 'permission-id', {})).toThrow(
+      GoneException
     );
   });
 });

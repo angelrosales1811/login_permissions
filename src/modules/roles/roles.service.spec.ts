@@ -12,12 +12,24 @@ import { Resource } from '../resources/entities/resource.entity';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
+import { RoleMenu } from './entities/role-menu.entity';
+import { Menu } from '../navigation/entities/menu.entity';
 import { RolesService } from './roles.service';
 
 describe('RolesService relationship lifecycle', () => {
   let service: RolesService;
   const userRoleRepository = {};
   const roleRepository = { findOne: jest.fn() };
+  const roleMenuRepository = {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    create: jest.fn(),
+    save: jest.fn(),
+  };
+  const menuRepository = {
+    find: jest.fn(),
+    findOne: jest.fn(),
+  };
   const rolePermissionRepository = {};
   const permissionRepository = {};
   const resourceRepository = {};
@@ -49,11 +61,17 @@ describe('RolesService relationship lifecycle', () => {
     roleModuleRepository.create.mockImplementation((data: Partial<RoleModule>) =>
       Object.assign(new RoleModule(), data)
     );
+    roleMenuRepository.create.mockImplementation((data: Partial<RoleMenu>) =>
+      Object.assign(new RoleMenu(), data)
+    );
+    roleMenuRepository.save.mockImplementation((relation: RoleMenu) => Promise.resolve(relation));
     const app: TestingModule = await Test.createTestingModule({
       providers: [
         RolesService,
         { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: getRepositoryToken(Role), useValue: roleRepository },
+        { provide: getRepositoryToken(RoleMenu), useValue: roleMenuRepository },
+        { provide: getRepositoryToken(Menu), useValue: menuRepository },
         { provide: getRepositoryToken(RolePermission), useValue: rolePermissionRepository },
         { provide: getRepositoryToken(Permission), useValue: permissionRepository },
         { provide: getRepositoryToken(Resource), useValue: resourceRepository },
@@ -125,6 +143,71 @@ describe('RolesService relationship lifecycle', () => {
     expect(permissionCacheService.rebuildUsersByRole).toHaveBeenCalledWith('role-id');
     expect(auditLogService.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'ROLE_MODULE_REACTIVATED' })
+    );
+  });
+
+  it('assigns a menu to a role without rebuilding permission cache', async () => {
+    menuRepository.findOne.mockResolvedValue({
+      id: 'menu-id',
+      applicationId: 'application-id',
+      active: true,
+    });
+    roleMenuRepository.findOne.mockResolvedValue(null);
+
+    await expect(service.assignRoleMenu('role-id', { menuId: 'menu-id' })).resolves.toMatchObject({
+      role_id: 'role-id',
+      menu_id: 'menu-id',
+      application_id: 'application-id',
+      active: true,
+    });
+
+    expect(permissionCacheService.rebuildUsersByRole).not.toHaveBeenCalled();
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ROLE_MENU_ASSIGNED' })
+    );
+  });
+
+  it('replaces role menus and leaves permission cache untouched', async () => {
+    const removed = Object.assign(new RoleMenu(), {
+      id: 'removed-link',
+      role_id: 'role-id',
+      menu_id: 'removed-menu',
+      application_id: 'application-id',
+      active: true,
+    });
+    roleMenuRepository.find.mockResolvedValue([removed]);
+    menuRepository.find.mockResolvedValue([
+      { id: 'new-menu', applicationId: 'application-id', active: true },
+    ]);
+
+    await service.updateRoleMenus('role-id', { menuIds: ['new-menu'] });
+
+    expect(roleMenuRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'removed-link', active: false })
+    );
+    expect(roleMenuRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ menu_id: 'new-menu', active: true })
+    );
+    expect(permissionCacheService.rebuildUsersByRole).not.toHaveBeenCalled();
+  });
+
+  it('deactivates a role-menu link without rebuilding permission cache', async () => {
+    const relation = Object.assign(new RoleMenu(), {
+      id: 'role-menu-id',
+      role_id: 'role-id',
+      menu_id: 'menu-id',
+      application_id: 'application-id',
+      active: true,
+    });
+    roleMenuRepository.findOne.mockResolvedValue(relation);
+
+    await expect(service.updateRoleMenuStatus('role-id', 'menu-id', false)).resolves.toMatchObject({
+      active: false,
+    });
+
+    expect(permissionCacheService.rebuildUsersByRole).not.toHaveBeenCalled();
+    expect(auditLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'ROLE_MENU_DEACTIVATED' })
     );
   });
 });

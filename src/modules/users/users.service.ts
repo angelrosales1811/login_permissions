@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthService } from '../auth/auth.service';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 import { UserProfile } from './entities/user-profile.entity';
 
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,17 +10,20 @@ import { In, Repository } from 'typeorm';
 import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import {
+  calculateRelationshipDiff,
+  createRelationshipImpactResponse,
+} from '../../common/utils/relationship-diff.util';
 import { Application } from '../applications/entities/application.entity';
 import { ModuleResource } from '../modules/entities/module-resource.entity';
 import { Module } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
-import { MenuItemEntity } from '../navigation/entities/menu-item.entity';
-import { MenuPermissionEntity } from '../navigation/entities/menu-permission.entity';
-import { MenuAccessAuditContext, NavigationService } from '../navigation/navigation.service';
 import { MenuResponseDto } from '../navigation/dto/menu-response.dto';
+import { MenuAccessAuditContext, NavigationService } from '../navigation/navigation.service';
 import { Permission } from '../permissions/entities/permission.entity';
 import { PermissionCacheService } from '../permissions/permission-cache.service';
 import { Resource } from '../resources/entities/resource.entity';
@@ -29,11 +32,6 @@ import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
-import {
-  calculateRelationshipDiff,
-  createRelationshipImpactResponse,
-} from '../../common/utils/relationship-diff.util';
-import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { TreeSnapshotService } from './tree-snapshot.service';
 
 interface TreeSnapshotPayload {
@@ -108,12 +106,6 @@ export class UsersService {
 
     @InjectRepository(RolePermission)
     private readonly rolePermissionRepository: Repository<RolePermission>,
-
-    @InjectRepository(MenuItemEntity)
-    private readonly menuItemRepository: Repository<MenuItemEntity>,
-
-    @InjectRepository(MenuPermissionEntity)
-    private readonly menuPermissionRepository: Repository<MenuPermissionEntity>,
 
     @InjectRepository(Application)
     private readonly applicationRepository: Repository<Application>,
@@ -672,35 +664,9 @@ export class UsersService {
       })),
     });
 
-    const menuItems = await this.menuItemRepository.find({
-      where: {
-        active: true,
-      },
-    });
-
-    const menuPermissions = await this.menuPermissionRepository.find({
-      where: {
-        active: true,
-      },
-    });
-
     // =========================
     // LOOKUP MAPS
     // =========================
-
-    const menuItemMap = new Map<string, MenuItemEntity>(menuItems.map((item) => [item.id, item]));
-
-    const moduleResourceMap = new Map<string, string>(
-      moduleResources.map((relation) => [relation.module_id, relation.resource_id])
-    );
-
-    const resourceMap = new Map<string, Resource>(
-      resources.map((resource) => [resource.id, resource])
-    );
-
-    const permissionMap = new Map<string, Permission>(
-      permissions.map((permission) => [permission.id, permission])
-    );
 
     return {
       user: {
@@ -771,44 +737,10 @@ export class UsersService {
           menus: menus.map((menu) => ({
             ...menu,
 
-            items: menu.items.map((item) => {
-              const itemPermissions = menuPermissions.filter(
-                (permission) => permission.menuItemId === item.id
-              );
-
-              return {
-                ...item,
-
-                requiredPermissions: itemPermissions.map((itemPermission) => {
-                  const permission = permissionMap.get(itemPermission.permissionId);
-
-                  // Obtener el módulo asociado al menu item
-                  const menuItemEntity = menuItemMap.get(item.id);
-
-                  // Obtener el recurso asociado al módulo
-                  const resourceId = menuItemEntity?.moduleId
-                    ? moduleResourceMap.get(menuItemEntity.moduleId)
-                    : undefined;
-
-                  const resource = resourceId ? resourceMap.get(resourceId) : undefined;
-
-                  return {
-                    permission: {
-                      id: permission?.id,
-                      code: permission?.permission_code,
-                      internalName: permission?.internal_name,
-                      externalName: permission?.external_name,
-                    },
-
-                    resource: {
-                      id: resource?.id,
-                      internalName: resource?.internal_name,
-                      externalName: resource?.external_name,
-                    },
-                  };
-                }),
-              };
-            }),
+            items: menu.items.map((item) => ({
+              ...item,
+              //requiredPermissions: [],
+            })),
           })),
         };
       }),

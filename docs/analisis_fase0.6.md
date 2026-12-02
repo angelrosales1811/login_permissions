@@ -1,8 +1,8 @@
 # Análisis arquitectónico FASE 0.6: MenuPermissions vs. RoleMenus
 
-**Estado:** análisis basado en el código y en consultas de catálogo de solo lectura.  
-**Dictamen:** **APROBADO CON MIGRACIÓN** para adoptar `RoleMenus` como modelo objetivo; **no aprobado** eliminar `MenuPermissions` de inmediato.  
-**Alcance de ejecución:** no se modificaron código, esquema ni datos durante este análisis. No se ejecutaron migraciones ni escrituras SQL.
+**Estado:** análisis histórico preimplementación con addenda de implementación y corrección de snapshots.
+**Dictamen actualizado:** **APROBADO E IMPLEMENTADO EN CÓDIGO** para adoptar `RoleMenus`; la tabla `MenuPermissions` no se elimina físicamente.
+**Alcance:** la migración está versionada, pero no se ha aplicado a una base Supabase. Las secciones de plan y dictamen previos conservan el contexto histórico; la decisión vigente y el ajuste de snapshots se documentan al final.
 
 ## 1. Resumen ejecutivo
 
@@ -298,7 +298,7 @@ Retirar controladamente endpoints, entidad, DTOs, servicios, tests, consultas de
 - **Consecuencias:** se requiere migración gradual y compatibilidad temporal; los snapshots deben invalidarse por cambios de RoleMenus; se deben resolver los datos ambiguos y el contrato `requiredPermissions`.
 - **Retiro de MenuPermissions:** permitido únicamente después de migrar sus dependencias y verificar contratos/paridad; no como parte inmediata de la decisión arquitectónica.
 
-## 13. Dictamen final
+## 13. Dictamen del análisis previo a la implementación
 
 ### Dictamen solicitado: **APROBADO CON MIGRACIÓN**
 
@@ -307,3 +307,85 @@ La arquitectura objetivo `Role` → `RolePermissions` + `RoleMenus`, heredada po
 **No se aprueba eliminar `MenuPermissions` en el estado actual.** El sistema la consume en servicios, APIs, árboles, catálogo, exportación, auditoría y revisión de snapshots. La retirada debe ser el último paso de una migración compatible, después de resolver el mapeo de datos y el contrato de `requiredPermissions`.
 
 **Condiciones de aprobación antes de implementar:** acordar granularidad por item, tratar las discrepancias de aplicación y los items sin módulo, medir la paridad usuario/item (incluidos usuarios con varios roles), definir consumidores externos y establecer pruebas/invalidez de snapshots. Hasta completar esas condiciones, el dictamen aprueba la dirección arquitectónica, no un despliegue ni un borrado de tabla.
+
+## 14. Actualización con evidencia de usuarios y decisión aprobada
+
+La evidencia aportada para esta fase cambia la recomendación de granularidad del análisis anterior:
+
+- **IAM (`admin@crm.com`):** opera con roles, módulos, recursos y permisos sin menús, items ni `MenuPermissions`. Confirma que autorización es funcional sin navegación configurada.
+- **School Portfolio (`ricardo.flores@example.com`):** el rol `role_portfolio_e_guest` tiene `Home` y `About Me` ligados al mismo permiso `440`. Esa relación se estaba usando como señal de visibilidad, no como una regla de autorización de navegación.
+
+Se aprueba el modelo `Role -> RoleMenus` y se rechaza `UserMenus`. La asignación queda al nivel de `menu_id` (no `menu_item_id`) según la decisión de implementación de FASE 0.6. Los items activos de un menú activo se muestran juntos. `RolePermissions` permanece como única fuente de autorización.
+
+La migración genera asignaciones iniciales a partir de relaciones activas coincidentes de `MenuPermissions` y `RolePermissions`, restringidas a la misma aplicación, y después guarda cuáles filas activas va a desactivar. El cruce no usa permiso para el cálculo futuro de navegación. Las discrepancias de aplicación o las filas sin pareja RBAC no se convierten; deben revisarse como diferencias de datos durante el despliegue.
+
+La evidencia detallada de implementación, endpoints, pruebas, despliegue y rollback está en [FASE-0.6.md](./FASE-0.6.md). La propuesta histórica de `RoleMenus` por `menu_item_id` en las secciones anteriores queda sustituida por la decisión final de asignación por `menu_id`.
+
+## 15. FASE 0.6.7.1 — Ajuste de invalidación de snapshots para RoleMenus
+
+### Hallazgos de la revisión
+
+La infraestructura de FASE 0.5 usa `security.permission_tree_cache_state` para la revisión global, `security.permission_tree_user_state` para revisiones por usuario y `security.permission_tree_snapshots` para guardar el payload junto a ambas revisiones. `TreeSnapshotService` reutiliza un snapshot solo cuando coinciden ambas revisiones; `UsersService` usa ese servicio para `access-tree` y `menu-tree`, mientras `system-tree` reutiliza `access-tree`.
+
+La definición original de FASE 0.5 invalidaba globalmente cambios en `menus`, `menu_items` y `menu_permissions`, y por usuario cambios en `user_roles`, `role_modules`, `role_permissions`, `module_resources` y `permission_cache`. La primera versión de FASE 0.6 ya incluía `role_menus` en la función por usuario y agregó invalidación global, pero no tenía un trigger TRUNCATE independiente ni una prueba transaccional de extremo a extremo.
+
+El impacto potencial era servir árboles cacheados con navegación desactualizada después de asignar, desactivar o eliminar `RoleMenus`. `menu_permissions` no debe seguir siendo fuente operativa de navegación, aunque su trigger histórico de revisión se conserva: los datos y la auditoría histórica no se eliminan, y la desactivación de registros durante la migración puede invalidar snapshots globalmente.
+
+### Corrección y responsabilidades
+
+```text
+User -> UserRoles -> RoleMenus -> Menus -> MenuItems
+                         |
+                         +-> snapshot global y revisiones por usuario
+
+RolePermissions -> PermissionCache -> autorización / PermissionGuard
+```
+
+La función `security.bump_permission_tree_user_revision()` procesa `role_menus` junto con `role_modules` y `role_permissions`: INSERT toma `NEW.role_id`, DELETE toma `OLD.role_id` y UPDATE toma ambos. Resuelve los usuarios relacionados mediante `public.user_roles`. DML incrementa la revisión global por sentencia y las revisiones por cada fila/usuario relacionado. TRUNCATE tiene un trigger global dedicado para invalidar todos los snapshots, sin duplicar el incremento por una segunda trigger definition.
+
+La corrección se hizo en `20261202120000_phase_0_6_role_menus.sql`, porque la migración 0.6 todavía estaba pendiente de aplicación. No se alteró la migración histórica de FASE 0.5 ni se agregó una migración posterior; el CLI de Supabase no está instalado en este entorno. Si la migración 0.6 ya se hubiera aplicado en otro entorno, ese entorno debe tratarla como inmutable y desplegar una migración correctiva nueva que reproduzca la definición final de funciones y triggers.
+
+Las funciones trigger son `SECURITY DEFINER`, mantienen `SET search_path = ''` y tienen ejecución directa revocada a roles API. Esto es necesario porque el acceso directo a las tablas privadas `security.permission_tree_*` permanece revocado; los triggers actualizan solo contadores y no reconstruyen el cache de permisos.
+
+La tabla `role_menus` inicializa `created_at` y `updated_at` como `timestamptz NOT NULL DEFAULT now()`. Un trigger `BEFORE UPDATE` asigna `pg_catalog.now()` a `updated_at` en cada modificación, también cuando el cambio viene de SQL directo y no pasa por la capa de auditoría de NestJS.
+
+### Verificación de caches y superficies
+
+- `RolesService` no llama `PermissionCacheService` en asignación, reemplazo o cambio de estado de `RoleMenus`; las pruebas del servicio verifican esa separación.
+- Los triggers de `role_menus` actualizan únicamente `permission_tree_cache_state` y `permission_tree_user_state`.
+- `PermissionCacheService` sigue generando permisos desde `UserRoles` + `RolePermissions`; no fue modificado.
+- `PermissionGuard` mantiene su autorización existente basada en permisos del usuario, sin consultar `RoleMenus`.
+- `NavigationService` y las simulaciones por usuario/rol consultan el estado actual de `RoleMenus`. No existe un cache independiente de simulaciones; los árboles persistidos se regeneran por revisión.
+- `menu_permissions` conserva su trigger global histórico; no se elimina tabla, trigger ni auditoría.
+
+### Consultas de validación en Supabase/Postgres
+
+Ejecutar después de aplicar las migraciones en la base objetivo:
+
+```sql
+SELECT trigger_name,
+       event_object_table
+FROM information_schema.triggers
+WHERE trigger_name LIKE '%permission_tree%'
+ORDER BY event_object_table;
+
+SELECT proname
+FROM pg_proc
+JOIN pg_namespace n
+ON n.oid = pg_proc.pronamespace
+WHERE n.nspname = 'security'
+AND proname LIKE '%permission_tree%';
+
+SELECT *
+FROM security.permission_tree_cache_state;
+
+SELECT *
+FROM security.permission_tree_user_state
+LIMIT 50;
+
+SELECT *
+FROM security.permission_tree_snapshots
+LIMIT 20;
+```
+
+La prueba transaccional `supabase/tests/phase_0_6_role_menus_snapshot_invalidation.sql` valida INSERT/UPDATE/DELETE/TRUNCATE, revisiones y snapshots obsoletos, cache de permisos sin cambios y la revisión individual previa de `RolePermissions`. Debe ejecutarse solo en una base aislada: usa `TRUNCATE` dentro de una transacción y termina con `ROLLBACK`. No fue ejecutada porque no hay instancia Postgres/Supabase local ni CLI disponible.

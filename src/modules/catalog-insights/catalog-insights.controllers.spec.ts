@@ -107,9 +107,9 @@ describe('Catalog insight controllers', () => {
             id: 'user-1',
             permissions: req.headers['x-test-authorized']
               ? {
-                  IAM: {
-                    APPLICATIONS: ['444'],
-                    NAVIGATION: ['644', '777'],
+                  app_aim: {
+                    resource_iam_applications: ['444'],
+                    resource_iam_navigation: ['644', '777'],
                   },
                 }
               : {},
@@ -197,6 +197,6 @@ describe('Catalog insight controllers', () => {
       .set('Authorization', 'Bearer test-token')
       .set('x-test-authorized', 'true')
       .send({ permissionIds: [] })
-      .expect(200);
+      .expect(410);
   });
 });

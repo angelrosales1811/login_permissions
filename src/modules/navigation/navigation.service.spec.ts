@@ -1,5 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
-import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
@@ -7,166 +6,154 @@ import { AuditLogService } from '../../common/services/audit-log.service';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
-import { Permission } from '../permissions/entities/permission.entity';
-import { RolePermission } from '../roles/entities/role-permission.entity';
+import { Role } from '../roles/entities/role.entity';
+import { RoleMenu } from '../roles/entities/role-menu.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { MenuItemEntity } from './entities/menu-item.entity';
-import { MenuPermissionEntity } from './entities/menu-permission.entity';
 import { Menu } from './entities/menu.entity';
 import { NavigationService } from './navigation.service';
 
-describe('NavigationService menu permission relations', () => {
+describe('NavigationService RoleMenus', () => {
   let service: NavigationService;
-  const menuItemRepository = {
-    find: jest.fn(),
-    findOne: jest.fn(),
+  const menuItemRepository = { find: jest.fn() };
+  const menuRepository = { find: jest.fn() };
+  const roleRepository = { find: jest.fn(), findOne: jest.fn() };
+  const roleMenuRepository = {
+    find: jest.fn<Promise<Partial<RoleMenu>[]>, [{ where: Record<string, unknown> }]>(),
   };
-  const menuPermissionRepository = {
-    find: jest.fn(),
-    findOne: jest.fn(),
-    create: jest.fn(),
-    save: jest.fn(),
-  };
-  const menuRepository = { findOne: jest.fn() };
-  const permissionRepository = {
-    find: jest.fn(),
-    findOne: jest.fn(),
-  };
-  const auditContextService = { getContext: jest.fn() };
-  const auditEntityService = {
-    applyCreationAudit: jest.fn(),
-    applyUpdateAudit: jest.fn(),
-  };
-  const auditLogService = { record: jest.fn() };
+  const userRoleRepository = { find: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    menuRepository.findOne.mockResolvedValue({ id: 'menu-id', active: true });
-    menuItemRepository.find.mockResolvedValue([
-      { id: 'item-one', menuId: 'menu-id', applicationId: 'app-id', active: true },
-      { id: 'item-two', menuId: 'menu-id', applicationId: 'app-id', active: true },
-    ]);
-    menuItemRepository.findOne.mockImplementation(({ where }: { where: { id: string } }) =>
-      Promise.resolve({
-        id: where.id,
-        menuId: 'menu-id',
-        applicationId: 'app-id',
-        active: true,
-      })
-    );
-    permissionRepository.findOne.mockResolvedValue({ id: 'permission-id', active: true });
-    menuPermissionRepository.findOne.mockImplementation(
-      ({ where }: { where: { menuItemId: string } }) =>
-        Promise.resolve(
-          where.menuItemId === 'item-one'
-            ? Object.assign(new MenuPermissionEntity(), {
-                id: 'existing-association',
-                menuItemId: 'item-one',
-                permissionId: 'permission-id',
-                active: true,
-              })
-            : null
-        )
-    );
-    menuPermissionRepository.create.mockImplementation((data: Partial<MenuPermissionEntity>) =>
-      Object.assign(new MenuPermissionEntity(), data)
-    );
-    menuPermissionRepository.save.mockImplementation((relation: MenuPermissionEntity) =>
-      Promise.resolve(relation)
-    );
-
     const app: TestingModule = await Test.createTestingModule({
       providers: [
         NavigationService,
         { provide: getRepositoryToken(MenuItemEntity), useValue: menuItemRepository },
-        { provide: getRepositoryToken(MenuPermissionEntity), useValue: menuPermissionRepository },
-        { provide: getDataSourceToken(), useValue: {} },
         { provide: getRepositoryToken(Menu), useValue: menuRepository },
+        { provide: getRepositoryToken(Role), useValue: roleRepository },
+        { provide: getRepositoryToken(RoleMenu), useValue: roleMenuRepository },
         { provide: getRepositoryToken(ModuleEntity), useValue: {} },
-        { provide: getRepositoryToken(Permission), useValue: permissionRepository },
-        { provide: getRepositoryToken(UserRole), useValue: {} },
+        { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: getRepositoryToken(RoleModule), useValue: {} },
-        { provide: getRepositoryToken(RolePermission), useValue: {} },
         { provide: getRepositoryToken(AuditLog), useValue: {} },
-        { provide: AuditContextService, useValue: auditContextService },
-        { provide: AuditEntityService, useValue: auditEntityService },
-        { provide: AuditLogService, useValue: auditLogService },
+        { provide: AuditContextService, useValue: { getContext: jest.fn() } },
+        {
+          provide: AuditEntityService,
+          useValue: { applyCreationAudit: jest.fn(), applyUpdateAudit: jest.fn() },
+        },
+        { provide: AuditLogService, useValue: { record: jest.fn() } },
       ],
     }).compile();
 
     service = app.get(NavigationService);
   });
 
-  it('keeps existing active associations and assigns only missing menu items', async () => {
-    const result = await service.assignMenuPermissionsToMenu('menu-id', {
-      permissionId: 'permission-id',
-    });
-
-    expect(result).toHaveLength(2);
-    expect(menuPermissionRepository.create).toHaveBeenCalledTimes(1);
-    expect(menuPermissionRepository.create).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        menuItemId: 'item-two',
-        permissionId: 'permission-id',
+  it('builds a permission-independent menu from all active roles', async () => {
+    userRoleRepository.find.mockResolvedValue([
+      { role_id: 'role-one', active: true },
+      { role_id: 'role-two', active: true },
+    ]);
+    roleRepository.find.mockResolvedValue([
+      { id: 'role-one', active: true },
+      { id: 'role-two', active: true },
+    ]);
+    roleMenuRepository.find.mockResolvedValue([
+      { role_id: 'role-one', menu_id: 'menu-id', application_id: 'app-id', active: true },
+      { role_id: 'role-two', menu_id: 'menu-id', application_id: 'app-id', active: true },
+    ]);
+    menuRepository.find.mockResolvedValue([
+      {
+        id: 'menu-id',
         applicationId: 'app-id',
+        externalName: 'Home',
         active: true,
-      })
+        displayOrder: 1,
+      },
+    ]);
+    const items = [
+      {
+        id: 'active-item',
+        menuId: 'menu-id',
+        applicationId: 'app-id',
+        externalName: 'Dashboard',
+        active: true,
+        displayOrder: 1,
+      },
+      {
+        id: 'inactive-item',
+        menuId: 'menu-id',
+        applicationId: 'app-id',
+        externalName: 'Hidden',
+        active: false,
+        displayOrder: 2,
+      },
+    ];
+    menuItemRepository.find.mockImplementation(({ where }: { where: { active: boolean } }) =>
+      Promise.resolve(items.filter((item) => where.active !== true || item.active))
     );
-    expect(menuPermissionRepository.save).toHaveBeenCalledTimes(1);
+
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({
+      menus: [
+        {
+          id: 'menu-id',
+          name: 'Home',
+          items: [{ id: 'active-item', name: 'Dashboard' }],
+        },
+      ],
+      auditContext: { permissionIds: [], moduleIds: [], shouldRecord: false },
+    });
   });
 
-  it('counts menu permission impact per active MenuItem association', async () => {
-    menuPermissionRepository.find.mockResolvedValue([
-      { menuItemId: 'item-one', permissionId: 'old-permission', active: true },
-      { menuItemId: 'item-two', permissionId: 'old-permission', active: true },
-    ]);
-    permissionRepository.find.mockResolvedValue([{ id: 'new-permission', active: true }]);
+  it('returns no menus when a user has roles without RoleMenus', async () => {
+    userRoleRepository.find.mockResolvedValue([{ role_id: 'role-one', active: true }]);
+    roleRepository.find.mockResolvedValue([{ id: 'role-one', active: true }]);
+    roleMenuRepository.find.mockResolvedValue([]);
 
-    const impact = await service.getMenuPermissionsImpact('menu-id', {
-      permissionIds: ['new-permission'],
-    });
-
-    expect(impact).toMatchObject({
-      current: 2,
-      incoming: 2,
-      toAdd: 2,
-      toKeep: 0,
-      toDeactivate: 2,
-    });
-    expect(impact.affectedEntities).toEqual([
-      {
-        relation_type: 'menu_permission',
-        entity_ids: ['item-one', 'new-permission'],
-        action: 'add',
-      },
-      {
-        relation_type: 'menu_permission',
-        entity_ids: ['item-two', 'new-permission'],
-        action: 'add',
-      },
-      {
-        relation_type: 'menu_permission',
-        entity_ids: ['item-one', 'old-permission'],
-        action: 'deactivate',
-      },
-      {
-        relation_type: 'menu_permission',
-        entity_ids: ['item-two', 'old-permission'],
-        action: 'deactivate',
-      },
-    ]);
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({ menus: [] });
+    expect(menuRepository.find).not.toHaveBeenCalled();
   });
 
-  it('rejects menu impact when an incoming permission is inactive or missing', async () => {
-    menuPermissionRepository.find.mockResolvedValue([]);
-    permissionRepository.find.mockResolvedValue([]);
+  it('does not expose inactive RoleMenu assignments', async () => {
+    userRoleRepository.find.mockResolvedValue([{ role_id: 'role-one', active: true }]);
+    roleRepository.find.mockResolvedValue([{ id: 'role-one', active: true }]);
+    roleMenuRepository.find.mockImplementation((options: { where: { active?: boolean } }) => {
+      expect(options.where.active).toBe(true);
+      return Promise.resolve([]);
+    });
 
-    await expect(
-      service.getMenuPermissionsImpact('menu-id', {
-        permissionIds: ['missing-permission'],
-      })
-    ).rejects.toThrow(NotFoundException);
-    expect(menuPermissionRepository.save).not.toHaveBeenCalled();
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({ menus: [] });
+    expect(menuRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('does not expose inactive menus or cross-application assignments', async () => {
+    userRoleRepository.find.mockResolvedValue([{ role_id: 'role-one', active: true }]);
+    roleRepository.find.mockResolvedValue([{ id: 'role-one', active: true }]);
+    roleMenuRepository.find.mockResolvedValue([
+      { role_id: 'role-one', menu_id: 'menu-id', application_id: 'wrong-app', active: true },
+    ]);
+    menuRepository.find.mockResolvedValue([
+      {
+        id: 'menu-id',
+        applicationId: 'app-id',
+        externalName: 'Home',
+        active: true,
+        displayOrder: 1,
+      },
+    ]);
+
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({ menus: [] });
+    expect(menuItemRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('returns no menu when the assigned menu is inactive', async () => {
+    userRoleRepository.find.mockResolvedValue([{ role_id: 'role-one', active: true }]);
+    roleRepository.find.mockResolvedValue([{ id: 'role-one', active: true }]);
+    roleMenuRepository.find.mockResolvedValue([
+      { role_id: 'role-one', menu_id: 'menu-id', application_id: 'app-id', active: true },
+    ]);
+    menuRepository.find.mockResolvedValue([]);
+
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({ menus: [] });
+    expect(menuItemRepository.find).not.toHaveBeenCalled();
   });
 });

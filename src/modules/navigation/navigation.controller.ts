@@ -6,7 +6,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -34,12 +33,10 @@ import { UpdateMenuDto } from './dto/update-menu.dto';
 
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
 import { CreateMenuItemDto } from './dto/create-menu-item.dto';
-import { CreateMenuPermissionDto } from './dto/create-menu-permission.dto';
 import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
-import { UpdateMenuPermissionsDto } from './dto/update-menu-permissions.dto';
 
 @ApiTags('Navigation')
 @Controller('navigation')
@@ -56,7 +53,7 @@ export class NavigationController {
 
       Compatible con:
       - Menu Items
-      - Menu Permissions
+      - Role Menus
       - My Menu
 
       Fase 1 Navegación Dinámica.
@@ -166,7 +163,7 @@ export class NavigationController {
 
     Compatible con:
     - Menu Items
-    - Menu Permissions
+    - Role Menus
     - My Menu
 
     Permiso requerido:
@@ -193,38 +190,24 @@ export class NavigationController {
   @Get('my-menu')
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
-    summary: 'Obtener menú dinámico basado en módulos efectivos y permisos',
+    summary: 'Obtener menú dinámico basado en RoleMenus',
     description: `
-      Genera la navegación efectiva del usuario.
+      Genera la navegación efectiva del usuario mediante RoleMenus.
 
       Arquitectura:
 
       User Roles
       ↓
-      Role Modules
+      Role Menus
       ↓
-      Modules
+      Active Menus
       ↓
-      Menu Items
-      ↓
-      Menu Permissions
-      ↓
-      Permission Cache
-      ↓
-      Menu Final
-
-      Un elemento de menú únicamente será visible cuando:
-
-      1. El módulo esté asignado al rol.
-      2. El permiso exista en permission_cache.
-      3. Menu Item y Menu Permission estén activos.
+      Active Menu Items
 
       Compatible con:
 
       - Navegación multi aplicación
-      - GET /permissions/effective
-      - POST /token/introspect
-      - RBAC centralizado
+      - Autorización independiente mediante RolePermissions
       `,
   })
   @ApiResponse({
@@ -233,16 +216,17 @@ export class NavigationController {
     schema: {
       example: [
         {
-          application: 'IAM',
-          module: 'USERS',
-          label: 'Usuarios',
-          route: '/iam/users',
-        },
-        {
-          application: 'IAM',
-          module: 'ROLES',
-          label: 'Roles',
-          route: '/iam/roles',
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          name: 'Administración',
+          icon: 'settings',
+          items: [
+            {
+              id: '550e8400-e29b-41d4-a716-446655440001',
+              name: 'Usuarios',
+              route: '/iam/users',
+              icon: 'users',
+            },
+          ],
         },
       ],
     },
@@ -280,7 +264,7 @@ export class NavigationController {
   @Get('role/:roleId/menu')
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
-    summary: 'Simulación completa de navegación basada en role_modules y permisos efectivos',
+    summary: 'Simulación completa de navegación basada en RoleMenus',
   })
   @ApiParam({
     name: 'roleId',
@@ -422,29 +406,26 @@ export class NavigationController {
     return this.navigationService.createMenuItem(dto);
   }
 
-  @Post('menu-permissions')
-  @Permissions('app_aim', 'resource_iam_navigation', '755')
-  @ApiOperation({
-    summary: 'Asignar permiso a Menu Item',
-  })
-  createMenuPermission(
-    @Body()
-    dto: CreateMenuPermissionDto
-  ) {
-    return this.navigationService.assignMenuPermission(dto);
-  }
+  // @Post('menu-permissions')
+  // @Permissions('app_aim', 'resource_iam_navigation', '755')
+  // @ApiOperation({
+  //   summary: 'Obsoleto: asignaciones de navegación administradas por rol',
+  // })
+  // @ApiResponse({ status: 410, description: 'Use POST /roles/:id/menus.' })
+  // createMenuPermission() {
+  //   throw new GoneException('MenuPermissions fue reemplazado por RoleMenus en /roles/:id/menus');
+  // }
 
-  @Get('menu-items/:id/permissions')
-  @Permissions('app_aim', 'resource_iam_navigation', '444')
-  @ApiOperation({
-    summary: 'Obtener permisos asociados a Menu Item',
-  })
-  findMenuItemPermissions(
-    @Param('id', ParseUUIDPipe)
-    id: string
-  ) {
-    return this.navigationService.findMenuItemPermissions(id);
-  }
+  // @Get('menu-items/:id/permissions')
+  // @Permissions('app_aim', 'resource_iam_navigation', '444')
+  // @ApiOperation({
+  //   summary: 'Obsoleto: no hay permisos asociados a Menu Item para navegación',
+  // })
+  // @ApiResponse({ status: 410, description: 'Use GET /roles/:id/menus.' })
+  // @ApiParam({ name: 'id', description: 'UUID del Menu Item' })
+  // findMenuItemPermissions() {
+  //   throw new GoneException('Consulte las asignaciones mediante GET /roles/:id/menus');
+  // }
 
   @Get('menus/:id/items')
   @Permissions('app_aim', 'resource_iam_navigation', '444')
@@ -458,7 +439,6 @@ export class NavigationController {
     return this.navigationService.findMenuItems(id);
   }
 
-  ///////////////////To Do @Get('menu-items/:id')
   @Get('menu-items/:id')
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiParam({
@@ -544,57 +524,50 @@ export class NavigationController {
     return this.navigationService.updateMenuItemStatus(id, dto.active);
   }
 
-  @Put('menu-items/:id/permissions')
-  @Permissions('app_aim', 'resource_iam_navigation', '644')
-  @ApiOperation({
-    summary: 'Reemplazar permisos de Menu Item',
-  })
-  replaceMenuPermissions(
-    @Param('id', ParseUUIDPipe)
-    id: string,
-    @Body()
-    dto: UpdateMenuPermissionsDto
-  ) {
-    return this.navigationService.replaceMenuPermissions(id, dto);
-  }
+  // @Put('menu-items/:id/permissions')
+  // @Permissions('app_aim', 'resource_iam_navigation', '644')
+  // @ApiOperation({
+  //   summary: 'Obsoleto: las asignaciones de navegación se reemplazan por rol',
+  // })
+  // @ApiResponse({ status: 410, description: 'Use PUT /roles/:id/menus.' })
+  // @ApiParam({ name: 'id', description: 'UUID del Menu Item' })
+  // replaceMenuPermissions() {
+  //   throw new GoneException('Reemplace las asignaciones mediante PUT /roles/:id/menus');
+  // }
 
-  @Patch('menu-permissions/:id/status')
-  @Permissions('app_aim', 'resource_iam_navigation', '777')
-  @ApiOperation({
-    summary: 'Actualizar estado de Menu Permission',
-    description: `
-    Realiza eliminación lógica mediante la columna active.
+  // @Patch('menu-permissions/:id/status')
+  // @Permissions('app_aim', 'resource_iam_navigation', '777')
+  // @ApiOperation({
+  //   summary: 'Obsoleto: estado de navegación administrado por rol',
+  //   description: `
+  //   Realiza eliminación lógica mediante la columna active.
 
-    Permite:
+  //   Permite:
 
-    - Desactivar Menu Permission
-    - Reactivar Menu Permission
+  //   - Desactivar Menu Permission
+  //   - Reactivar Menu Permission
 
-    No elimina registros físicamente.
+  //   No elimina registros físicamente.
 
-    Permiso requerido:
+  //   Permiso requerido:
 
-    IAM / NAVIGATION / 777
-  `,
-  })
-  @ApiParam({
-    name: 'id',
-    description: 'UUID del Menu Permission',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Estado actualizado correctamente',
-  })
-  @ApiResponse({
-    status: 404,
-    description: 'Menu Permission no encontrado',
-  })
-  updateMenuPermissionStatus(
-    @Param('id', ParseUUIDPipe)
-    id: string,
-    @Body()
-    dto: UpdateStatusDto
-  ) {
-    return this.navigationService.updateMenuPermissionStatus(id, dto.active);
-  }
+  //   IAM / NAVIGATION / 777
+  // `,
+  // })
+  // @ApiResponse({ status: 410, description: 'Use PATCH /roles/:id/menus/:menuId/status.' })
+  // @ApiParam({
+  //   name: 'id',
+  //   description: 'UUID del Menu Permission',
+  // })
+  // @ApiResponse({
+  //   status: 200,
+  //   description: 'Estado actualizado correctamente',
+  // })
+  // @ApiResponse({
+  //   status: 404,
+  //   description: 'Menu Permission no encontrado',
+  // })
+  // updateMenuPermissionStatus() {
+  //   throw new GoneException('Actualice el estado mediante PATCH /roles/:id/menus/:menuId/status');
+  // }
 }

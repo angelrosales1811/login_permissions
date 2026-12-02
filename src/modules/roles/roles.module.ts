@@ -15,6 +15,8 @@ import { Resource } from '../resources/entities/resource.entity';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { UserRole } from './entities/user-role.entity';
+import { RoleMenu } from './entities/role-menu.entity';
+import { Menu } from '../navigation/entities/menu.entity';
 import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 
 @Module({
@@ -22,6 +24,8 @@ import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.modu
     TypeOrmModule.forFeature([
       Role,
       UserRole,
+      RoleMenu,
+      Menu,
       RolePermission,
       Permission,
       Resource,
