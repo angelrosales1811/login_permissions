@@ -19,7 +19,8 @@ import { Module } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
 import { MenuItemEntity } from '../navigation/entities/menu-item.entity';
 import { MenuPermissionEntity } from '../navigation/entities/menu-permission.entity';
-import { NavigationService } from '../navigation/navigation.service';
+import { MenuAccessAuditContext, NavigationService } from '../navigation/navigation.service';
+import { MenuResponseDto } from '../navigation/dto/menu-response.dto';
 import { Permission } from '../permissions/entities/permission.entity';
 import { PermissionCacheService } from '../permissions/permission-cache.service';
 import { Resource } from '../resources/entities/resource.entity';
@@ -33,6 +34,59 @@ import {
   createRelationshipImpactResponse,
 } from '../../common/utils/relationship-diff.util';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { TreeSnapshotService } from './tree-snapshot.service';
+
+interface TreeSnapshotPayload {
+  accessTree: {
+    applications: unknown[];
+  };
+  menus: MenuResponseDto[];
+  menuAccessAudit: MenuAccessAuditContext;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isMenuResponse(value: unknown): value is MenuResponseDto {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') {
+    return false;
+  }
+
+  if (value.icon !== undefined && value.icon !== null && typeof value.icon !== 'string') {
+    return false;
+  }
+
+  return (
+    Array.isArray(value.items) &&
+    value.items.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        (item.route === undefined || typeof item.route === 'string') &&
+        (item.icon === undefined || typeof item.icon === 'string')
+    )
+  );
+}
+
+function isTreeSnapshotPayload(value: unknown): value is TreeSnapshotPayload {
+  if (!isRecord(value) || !isRecord(value.accessTree) || !isRecord(value.menuAccessAudit)) {
+    return false;
+  }
+
+  const audit = value.menuAccessAudit;
+  return (
+    Array.isArray(value.accessTree.applications) &&
+    Array.isArray(value.menus) &&
+    value.menus.every(isMenuResponse) &&
+    Array.isArray(audit.moduleIds) &&
+    audit.moduleIds.every((id) => typeof id === 'string') &&
+    Array.isArray(audit.permissionIds) &&
+    audit.permissionIds.every((id) => typeof id === 'string') &&
+    typeof audit.shouldRecord === 'boolean'
+  );
+}
 
 @Injectable()
 export class UsersService {
@@ -83,7 +137,9 @@ export class UsersService {
 
     private readonly auditLogService: AuditLogService,
 
-    private readonly authService: AuthService
+    private readonly authService: AuthService,
+
+    private readonly treeSnapshotService: TreeSnapshotService
   ) {}
 
   create(createUserDto: CreateUserDto) {
@@ -506,6 +562,39 @@ export class UsersService {
   }
 
   async getAccessTree(userId: string) {
+    const snapshot = await this.treeSnapshotService.getOrBuild(userId, isTreeSnapshotPayload, () =>
+      this.buildTreeSnapshot(userId)
+    );
+
+    if (snapshot.cacheHit) {
+      await this.navigationService.recordMenuAccess(userId, snapshot.payload.menuAccessAudit);
+    }
+
+    const user = await this.findProfileOrThrow(userId);
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.full_name,
+      },
+      ...snapshot.payload.accessTree,
+    };
+  }
+
+  private async buildTreeSnapshot(userId: string): Promise<TreeSnapshotPayload> {
+    const menuSnapshot = await this.navigationService.getMenuSnapshotByUser(userId);
+    const accessTree = await this.buildAccessTree(userId, menuSnapshot.menus);
+
+    return {
+      accessTree: {
+        applications: accessTree.applications,
+      },
+      menus: menuSnapshot.menus,
+      menuAccessAudit: menuSnapshot.auditContext,
+    };
+  }
+
+  private async buildAccessTree(userId: string, menus: MenuResponseDto[]) {
     const user = await this.findProfileOrThrow(userId);
 
     const userRoles = await this.userRoleRepository.find({
@@ -582,8 +671,6 @@ export class UsersService {
         active: true,
       })),
     });
-
-    const menus = await this.navigationService.getMenusByUser(userId);
 
     const menuItems = await this.menuItemRepository.find({
       where: {
@@ -729,9 +816,15 @@ export class UsersService {
   }
 
   async getMenuTree(userId: string) {
-    const user = await this.findProfileOrThrow(userId);
+    const snapshot = await this.treeSnapshotService.getOrBuild(userId, isTreeSnapshotPayload, () =>
+      this.buildTreeSnapshot(userId)
+    );
 
-    const menus = await this.navigationService.getMenusByUser(userId);
+    if (snapshot.cacheHit) {
+      await this.navigationService.recordMenuAccess(userId, snapshot.payload.menuAccessAudit);
+    }
+
+    const user = await this.findProfileOrThrow(userId);
 
     return {
       user: {
@@ -739,7 +832,7 @@ export class UsersService {
         email: user.email,
         fullName: user.full_name,
       },
-      menus,
+      menus: snapshot.payload.menus,
     };
   }
 

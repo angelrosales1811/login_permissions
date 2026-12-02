@@ -30,7 +30,7 @@ import { MenuPermissionEntity } from './entities/menu-permission.entity';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { CreateMenuItemDto } from './dto/create-menu-item.dto';
 import { CreateMenuPermissionDto } from './dto/create-menu-permission.dto';
-import { MenuItemResponseDto, MenuResponseDto } from './dto/menu-response.dto';
+import { MenuResponseDto } from './dto/menu-response.dto';
 import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
 import { UpdateMenuPermissionsDto } from './dto/update-menu-permissions.dto';
@@ -51,6 +51,17 @@ import { RelationshipImpactResponseDto } from '../../common/dto/relationship-imp
 type PermissionRow = {
   permission_id: string;
 };
+
+export interface MenuAccessAuditContext {
+  moduleIds: string[];
+  permissionIds: string[];
+  shouldRecord: boolean;
+}
+
+export interface UserMenuSnapshot {
+  menus: MenuResponseDto[];
+  auditContext: MenuAccessAuditContext;
+}
 
 @Injectable()
 export class NavigationService {
@@ -197,6 +208,11 @@ export class NavigationService {
   }
 
   async getMenusByUser(userId: string): Promise<MenuResponseDto[]> {
+    const snapshot = await this.getMenuSnapshotByUser(userId);
+    return snapshot.menus;
+  }
+
+  async getMenuSnapshotByUser(userId: string): Promise<UserMenuSnapshot> {
     const permissions: PermissionRow[] = await this.dataSource.query(
       `
         SELECT DISTINCT permission_id
@@ -207,26 +223,28 @@ export class NavigationService {
     );
 
     if (!permissions.length) {
-      return [];
+      return {
+        menus: [],
+        auditContext: {
+          moduleIds: [],
+          permissionIds: [],
+          shouldRecord: false,
+        },
+      };
     }
 
     const permissionIds = permissions.map((item) => item.permission_id);
     const moduleIds = await this.getUserAccessibleModuleIds(userId);
+    const auditContext = {
+      moduleIds,
+      permissionIds,
+      shouldRecord: true,
+    };
 
-    await this.auditLogService.record({
-      action: AUDIT_ACTIONS.NAVIGATION_MODULE_FILTER,
-      moduleName: AUDIT_MODULES.NAVIGATION,
-      entityName: AUDIT_ENTITIES.MENU,
-      recordId: userId,
-      newValues: {
-        moduleCount: moduleIds.length,
-        modules: moduleIds,
-        permissionCount: permissionIds.length,
-      },
-    });
+    await this.recordMenuAccess(userId, auditContext);
 
     if (!moduleIds.length) {
-      return [];
+      return { menus: [], auditContext };
     }
 
     const menuPermissions = await this.menuPermissionRepository
@@ -238,7 +256,7 @@ export class NavigationService {
       .getMany();
 
     if (!menuPermissions.length) {
-      return [];
+      return { menus: [], auditContext };
     }
 
     const menuItemIds = menuPermissions.map((item) => item.menuItemId);
@@ -253,7 +271,7 @@ export class NavigationService {
       .getMany();
 
     if (!menuItems.length) {
-      return [];
+      return { menus: [], auditContext };
     }
 
     const menuIds = [...new Set(menuItems.map((item) => item.menuId))];
@@ -267,27 +285,32 @@ export class NavigationService {
       .orderBy('m.displayOrder', 'ASC')
       .getMany();
 
-    const response: MenuResponseDto[] = [];
-
-    for (const menu of menus) {
-      const items: MenuItemResponseDto[] = menuItems
-        .filter((item) => item.menuId === menu.id)
-        .map((item) => ({
-          id: item.id,
-          name: item.externalName,
-          route: item.route ?? undefined,
-          icon: item.icon ?? undefined,
-        }));
-
-      response.push({
-        id: menu.id,
-        name: menu.externalName,
-        icon: menu.icon,
-        items,
-      });
+    if (!menus.length) {
+      return { menus: [], auditContext };
     }
 
-    return this.buildMenusFromPermissionIds(permissionIds, moduleIds);
+    return {
+      menus: await this.buildMenusFromPermissionIds(permissionIds, moduleIds),
+      auditContext,
+    };
+  }
+
+  async recordMenuAccess(userId: string, auditContext: MenuAccessAuditContext): Promise<void> {
+    if (!auditContext.shouldRecord) {
+      return;
+    }
+
+    await this.auditLogService.record({
+      action: AUDIT_ACTIONS.NAVIGATION_MODULE_FILTER,
+      moduleName: AUDIT_MODULES.NAVIGATION,
+      entityName: AUDIT_ENTITIES.MENU,
+      recordId: userId,
+      newValues: {
+        moduleCount: auditContext.moduleIds.length,
+        modules: auditContext.moduleIds,
+        permissionCount: auditContext.permissionIds.length,
+      },
+    });
   }
 
   async getMenuSimulationByUser(userId: string): Promise<MenuResponseDto[]> {

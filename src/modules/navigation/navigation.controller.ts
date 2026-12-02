@@ -48,7 +48,7 @@ export class NavigationController {
   constructor(private readonly navigationService: NavigationService) {}
 
   @Post('menus')
-  @Permissions('IAM', 'NAVIGATION', '755')
+  @Permissions('app_aim', 'resource_iam_navigation', '755')
   @ApiOperation({
     summary: 'Crear menú',
     description: `
@@ -75,7 +75,7 @@ export class NavigationController {
   }
 
   @Get('menus')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Listar menús',
     description: `
@@ -121,7 +121,7 @@ export class NavigationController {
   }
 
   @Get('menus/:id')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiParam({
     name: 'id',
     description: 'UUID del menú',
@@ -135,7 +135,7 @@ export class NavigationController {
   }
 
   @Patch('menus/:id')
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
     summary: 'Actualizar menú',
   })
@@ -152,7 +152,7 @@ export class NavigationController {
   }
 
   @Patch('menus/:id/status')
-  @Permissions('IAM', 'NAVIGATION', '777')
+  @Permissions('app_aim', 'resource_iam_navigation', '777')
   @ApiOperation({
     summary: 'Actualizar estado de menú',
     description: `
@@ -257,7 +257,7 @@ export class NavigationController {
   }
 
   @Get('user/:userId/menu')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Simulación administrativa por usuario',
     description: 'Permite visualizar exactamente el menú calculado para cualquier usuario.',
@@ -278,7 +278,7 @@ export class NavigationController {
   }
 
   @Get('role/:roleId/menu')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Simulación completa de navegación basada en role_modules y permisos efectivos',
   })
@@ -298,7 +298,7 @@ export class NavigationController {
   }
 
   @Get('role/:roleId/modules')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Consultar módulos efectivos del rol',
     description: `
@@ -364,7 +364,7 @@ export class NavigationController {
   }
 
   @Get('history')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Historial de navegación',
   })
@@ -388,7 +388,7 @@ export class NavigationController {
   }
 
   @Get('export')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Exportar configuración de navegación',
   })
@@ -407,7 +407,7 @@ export class NavigationController {
   /////////////////////////////
 
   @Post('menu-items')
-  @Permissions('IAM', 'NAVIGATION', '755')
+  @Permissions('app_aim', 'resource_iam_navigation', '755')
   @ApiOperation({
     summary: 'Crear Menu Item',
   })
@@ -423,7 +423,7 @@ export class NavigationController {
   }
 
   @Post('menu-permissions')
-  @Permissions('IAM', 'NAVIGATION', '755')
+  @Permissions('app_aim', 'resource_iam_navigation', '755')
   @ApiOperation({
     summary: 'Asignar permiso a Menu Item',
   })
@@ -435,7 +435,7 @@ export class NavigationController {
   }
 
   @Get('menu-items/:id/permissions')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Obtener permisos asociados a Menu Item',
   })
@@ -447,7 +447,7 @@ export class NavigationController {
   }
 
   @Get('menus/:id/items')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Listar items del menú',
   })
@@ -460,7 +460,7 @@ export class NavigationController {
 
   ///////////////////To Do @Get('menu-items/:id')
   @Get('menu-items/:id')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiParam({
     name: 'id',
     description: 'UUID del menúItem',
@@ -475,7 +475,7 @@ export class NavigationController {
 
   ///////////////////To Do @Patch('menu-items/:id')
   @Patch('menu-items/:id')
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
     summary: 'Actualizar Menu Item',
   })
@@ -492,7 +492,7 @@ export class NavigationController {
   }
   ///////////////////To Do @Patch('menu-items/:id/order')
   @Patch('menu-items/:id/order')
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
     summary: 'Reordenar Menu Item',
   })
@@ -509,7 +509,7 @@ export class NavigationController {
   }
 
   @Patch('menu-items/:id/status')
-  @Permissions('IAM', 'NAVIGATION', '777')
+  @Permissions('app_aim', 'resource_iam_navigation', '777')
   @ApiOperation({
     summary: 'Actualizar estado de Menu Item',
     description: `
@@ -545,7 +545,7 @@ export class NavigationController {
   }
 
   @Put('menu-items/:id/permissions')
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
     summary: 'Reemplazar permisos de Menu Item',
   })
@@ -559,7 +559,7 @@ export class NavigationController {
   }
 
   @Patch('menu-permissions/:id/status')
-  @Permissions('IAM', 'NAVIGATION', '777')
+  @Permissions('app_aim', 'resource_iam_navigation', '777')
   @ApiOperation({
     summary: 'Actualizar estado de Menu Permission',
     description: `

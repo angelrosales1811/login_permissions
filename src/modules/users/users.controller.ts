@@ -27,23 +27,23 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Permissions } from '../auth/decorators/permission.decorator';
 import { AuthService } from '../auth/auth.service';
+import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 
-import { UpdateUserDto } from './dto/update-user.dto';
-import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
+import { UpdateUserStatusDto } from './dto/update-user-status.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRoleStatusDto } from './dto/update-user-role-status.dto';
 
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { NavigationService } from '../navigation/navigation.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from './users.service';
-import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT-auth')
@@ -86,7 +86,7 @@ export class UsersController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'USERS', '755')
+  @Permissions('app_aim', 'resource_iam_users', '755')
   create() {
     throw new NotImplementedException(
       'El aprovisionamiento administrativo está reservado; los usuarios se crean durante la autenticación'
@@ -119,7 +119,7 @@ export class UsersController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   findAll() {
     return this.usersService.findAll();
   }
@@ -157,7 +157,7 @@ export class UsersController {
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   findOne(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string) {
     return this.usersService.findOne(id);
   }
@@ -193,7 +193,7 @@ export class UsersController {
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
   })
-  @Permissions('IAM', 'USERS', '644')
+  @Permissions('app_aim', 'resource_iam_users', '644')
   update(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Body() dto: UpdateUserDto) {
     return this.usersService.update(id, dto);
   }
@@ -234,7 +234,7 @@ export class UsersController {
   @ApiNotFoundResponse({
     description: 'Usuario no encontrado',
   })
-  @Permissions('IAM', 'USERS', '777')
+  @Permissions('app_aim', 'resource_iam_users', '777')
   updateStatus(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateUserStatusDto
@@ -258,7 +258,7 @@ export class UsersController {
     status: 200,
     description: 'Sesiones del usuario obtenidas correctamente',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   getUserSessions(@Param('id') id: string) {
     return this.sessionsService.findByUser(id);
   }
@@ -276,7 +276,7 @@ export class UsersController {
     status: 200,
     description: 'Sesiones del usuario revocadas correctamente',
   })
-  @Permissions('IAM', 'USERS', '777')
+  @Permissions('app_aim', 'resource_iam_users', '777')
   revokeAllUserSessions(@Param('id') id: string) {
     return this.authService.logoutAll(id);
   }
@@ -347,7 +347,7 @@ export class UsersController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   @ApiQuery({
     name: 'active',
     required: false,
@@ -383,7 +383,7 @@ export class UsersController {
     name: 'id',
     description: 'UUID del usuario',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   getAccessTree(@Param('id') id: string) {
     return this.usersService.getAccessTree(id);
   }
@@ -419,7 +419,7 @@ export class UsersController {
     status: 200,
     description: 'Árbol de navegación obtenido correctamente',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   getMenuTree(@Param('id') id: string) {
     return this.usersService.getMenuTree(id);
   }
@@ -464,7 +464,7 @@ export class UsersController {
     status: 200,
     description: 'Árbol completo obtenido correctamente',
   })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   getSystemTree(@Param('id') id: string) {
     return this.usersService.getSystemTree(id);
   }
@@ -506,7 +506,7 @@ export class UsersController {
   })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'USERS', '644')
+  @Permissions('app_aim', 'resource_iam_users', '644')
   assignRole(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignUserRoleDto) {
     return this.usersService.assignRole(id, dto);
   }
@@ -547,7 +547,7 @@ export class UsersController {
   })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'USERS', '777')
+  @Permissions('app_aim', 'resource_iam_users', '777')
   updateUserRoleStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -569,7 +569,7 @@ export class UsersController {
   @ApiNotFoundResponse({ description: 'Usuario o rol no encontrado o inactivo.' })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'USERS', '644')
+  @Permissions('app_aim', 'resource_iam_users', '644')
   getUserRolesImpact(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserRolesDto) {
     return this.usersService.getUserRolesImpact(id, dto);
   }
@@ -633,7 +633,7 @@ export class UsersController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'USERS', '644')
+  @Permissions('app_aim', 'resource_iam_users', '644')
   updateUserRoles(@Param('id') id: string, @Body() dto: UpdateUserRolesDto) {
     return this.usersService.updateUserRoles(id, dto);
   }

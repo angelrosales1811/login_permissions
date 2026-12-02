@@ -22,6 +22,7 @@ import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from './entities/user-profile.entity';
 import { SessionsModule } from '../sessions/sessions.module';
+import { TreeSnapshotService } from './tree-snapshot.service';
 
 @Module({
   imports: [
@@ -45,7 +46,7 @@ import { SessionsModule } from '../sessions/sessions.module';
     SessionsModule,
   ],
   controllers: [UsersController],
-  providers: [UsersService, JwtAuthGuard, PermissionsGuard],
+  providers: [UsersService, TreeSnapshotService, JwtAuthGuard, PermissionsGuard],
   exports: [UsersService],
 })
 export class UsersModule {}

@@ -114,3 +114,39 @@ del 2026-11-30.
 - La FASE 0.4 queda cerrada. El análisis del hallazgo, la prueba controlada,
   la decisión de conservar inactiva la relación histórica y las recomendaciones
   están documentados en el [informe de cierre](./FASE-0.4-CIERRE-AUDITORIA-RBAC.md).
+
+## FASE 0.5 — Optimización de rendimiento
+
+**Estado:** implementación parcial; las optimizaciones de caché de permisos y
+snapshots de árboles están en el código, y el esquema de árboles está aplicado
+en producción. Falta desplegar/validar el código de aplicación, las pruebas de
+integración y las mediciones representativas.
+
+- **0.5.1 — Permission Cache:** la regeneración por usuario usa una consulta
+  agrupada, reemplazo transaccional y bloqueo por usuario. El rebuild por rol y
+  el global tienen concurrencia acotada; el rebuild global reporta errores por
+  usuario y se reserva para reparación/administración. Falta medir paridad y
+  rendimiento con volumen representativo. No se encontró `permission_log` en
+  el catálogo consultado, el código ni las migraciones revisadas.
+- **0.5.2 — Índices:** hay índices únicos compuestos para algunas relaciones,
+  y una consulta de catálogo en PostgreSQL reportó índices válidos que
+  contienen las seis columnas objetivo: `role_id`, `user_id`, `module_id`,
+  `resource_id`, `permission_id` y `application_id`. El resultado también
+  expuso índices equivalentes/duplicados en algunas tablas. Falta validar
+  utilidad con planes de ejecución y revisar duplicados considerando sus
+  constraints; que una columna figure en un índice no garantiza que sea primera
+  clave ni que el índice acelere las consultas relevantes.
+- **0.5.3 — Árboles:** el código de los endpoints `access-tree`, `menu-tree` y
+  `system-tree` utiliza un snapshot JSONB privado por usuario. La migración
+  `20261201035236_phase_0_5_tree_snapshots` fue aplicada en producción; hay
+  revisiones e invalidación transaccional, auditoría de navegación preservada y
+  fallback live. Falta desplegar/validar el código, probar invalidación/paridad
+  en PostgreSQL y medir p50/p95 y carga representativa.
+- El análisis de estado, factibilidad, justificación, riesgos y mitigaciones se
+  encuentra en el [documento de análisis de FASE 0.5](./FASE-0.5-ANALISIS-OPTIMIZACION-RENDIMIENTO.md).
+- El plan detallado de refactor, optimización, pruebas, despliegue y reversión
+  está en el [plan de implementación de FASE 0.5](./PLAN-IMPLEMENTACION-FASE-0.5-OPTIMIZACION-RENDIMIENTO.md).
+- **Avance global:** parcial. Las subfases 0.5.1 y 0.5.3 tienen implementación,
+  pero requieren validación y medición. La 0.5.2 aún requiere reconciliar
+  índices/constraints y medir planes antes de cualquier cambio; la FASE 0.5 no
+  se considera cerrada.

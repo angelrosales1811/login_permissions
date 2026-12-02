@@ -13,8 +13,8 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
-  ApiBody,
   ApiBearerAuth,
+  ApiBody,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -25,26 +25,26 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import {
   catalogRelationsExample,
   catalogUsersExample,
   diagramExample,
 } from '../../common/dto/catalog-api-examples';
+import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
 import { CatalogUsersResponseDto } from '../../common/dto/catalog-users-response.dto';
 import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { UpdateStatusDto } from '../../common/dto/update-status.dto';
 import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
 import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
-import { NavigationService } from './navigation.service';
 import { AssignMenuPermissionToMenuDto } from './dto/assign-menu-permission-to-menu.dto';
-import { UpdateMenuPermissionsToMenuDto } from './dto/update-menu-permissions-to-menu.dto';
 import { MenuPermissionAssignmentResponseDto } from './dto/menu-permission-assignment-response.dto';
-import { UpdateStatusDto } from '../../common/dto/update-status.dto';
-import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { UpdateMenuPermissionsToMenuDto } from './dto/update-menu-permissions-to-menu.dto';
+import { NavigationService } from './navigation.service';
 
 @ApiTags('Menus')
 @ApiBearerAuth('JWT-auth')
@@ -58,7 +58,7 @@ export class MenusCatalogController {
   ) {}
 
   @Get(':id/relations')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({ summary: 'Consultar relaciones del menú' })
   @ApiParam({ name: 'id', description: 'UUID del menú', format: 'uuid' })
   @ApiQuery({
@@ -81,7 +81,7 @@ export class MenusCatalogController {
   }
 
   @Get(':id/users')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({ summary: 'Consultar usuarios con visibilidad efectiva del menú' })
   @ApiParam({ name: 'id', description: 'UUID del menú', format: 'uuid' })
   @ApiQuery({
@@ -104,7 +104,7 @@ export class MenusCatalogController {
   }
 
   @Get(':id/diagram')
-  @Permissions('IAM', 'NAVIGATION', '444')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({ summary: 'Obtener diagrama del menú' })
   @ApiParam({ name: 'id', description: 'UUID del menú', format: 'uuid' })
   @ApiQuery({
@@ -127,7 +127,7 @@ export class MenusCatalogController {
   }
 
   @Post(':id/permissions')
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
     summary: 'Asignar permiso a todos los MenuItems activos del menú',
     description:
@@ -152,7 +152,7 @@ export class MenusCatalogController {
   }
 
   @Patch(':id/permissions/:permissionId/status')
-  @Permissions('IAM', 'NAVIGATION', '777')
+  @Permissions('app_aim', 'resource_iam_navigation', '777')
   @ApiOperation({
     summary: 'Activar o desactivar el permiso en todos los MenuItems activos del menú',
   })
@@ -178,7 +178,7 @@ export class MenusCatalogController {
 
   @Post(':id/permissions/impact')
   @HttpCode(HttpStatus.OK)
-  @Permissions('IAM', 'NAVIGATION', '644')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({ summary: 'Previsualizar el impacto de reemplazar permisos del menú' })
   @ApiParam({ name: 'id', description: 'UUID del menú', format: 'uuid' })
   @ApiBody({ type: UpdateMenuPermissionsToMenuDto })

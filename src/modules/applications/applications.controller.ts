@@ -11,8 +11,8 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiBearerAuth,
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -31,20 +31,20 @@ import { Permissions } from '../auth/decorators/permission.decorator';
 
 import { ApplicationsService } from './applications.service';
 
-import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
-import { UpdateStatusDto } from '../../common/dto/update-status.dto';
-import { CreateApplicationDto } from './dto/create-application.dto';
-import { UpdateApplicationDto } from './dto/update-application.dto';
-import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
-import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import {
   catalogRelationsExample,
   catalogUsersExample,
   diagramExample,
 } from '../../common/dto/catalog-api-examples';
+import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
 import { CatalogUsersResponseDto } from '../../common/dto/catalog-users-response.dto';
 import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { UpdateStatusDto } from '../../common/dto/update-status.dto';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import { CreateApplicationDto } from './dto/create-application.dto';
+import { UpdateApplicationDto } from './dto/update-application.dto';
 
 @ApiTags('Applications')
 @ApiBearerAuth('JWT-auth')
@@ -58,7 +58,7 @@ export class ApplicationsController {
   ) {}
 
   @Post()
-  @Permissions('IAM', 'APPLICATIONS', '755')
+  @Permissions('app_aim', 'resource_iam_applications', '755')
   @ApiOperation({
     summary: 'Crear aplicación',
     description: `
@@ -108,7 +108,7 @@ export class ApplicationsController {
   }
 
   @Get()
-  @Permissions('IAM', 'APPLICATIONS', '444')
+  @Permissions('app_aim', 'resource_iam_applications', '444')
   @ApiOperation({
     summary: 'Obtener aplicaciones',
     description: `
@@ -156,7 +156,7 @@ export class ApplicationsController {
   }
 
   @Get(':id')
-  @Permissions('IAM', 'APPLICATIONS', '444')
+  @Permissions('app_aim', 'resource_iam_applications', '444')
   @ApiOperation({
     summary: 'Obtener aplicación por ID',
     description: `
@@ -192,7 +192,7 @@ export class ApplicationsController {
   }
 
   @Patch(':id')
-  @Permissions('IAM', 'APPLICATIONS', '644')
+  @Permissions('app_aim', 'resource_iam_applications', '644')
   @ApiOperation({
     summary: 'Actualizar aplicación',
     description: `
@@ -230,7 +230,7 @@ export class ApplicationsController {
   }
 
   @Patch(':id/status')
-  @Permissions('IAM', 'APPLICATIONS', '777')
+  @Permissions('app_aim', 'resource_iam_applications', '777')
   @ApiOperation({
     summary: 'Activar o desactivar aplicación',
     description: `
@@ -267,7 +267,7 @@ export class ApplicationsController {
   }
 
   @Get(':id/relations')
-  @Permissions('IAM', 'APPLICATIONS', '444')
+  @Permissions('app_aim', 'resource_iam_applications', '444')
   @ApiOperation({ summary: 'Consultar relaciones de la aplicación' })
   @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
   @ApiQuery({
@@ -290,7 +290,7 @@ export class ApplicationsController {
   }
 
   @Get(':id/users')
-  @Permissions('IAM', 'APPLICATIONS', '444')
+  @Permissions('app_aim', 'resource_iam_applications', '444')
   @ApiOperation({ summary: 'Consultar usuarios relacionados con la aplicación' })
   @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
   @ApiQuery({
@@ -313,7 +313,7 @@ export class ApplicationsController {
   }
 
   @Get(':id/diagram')
-  @Permissions('IAM', 'APPLICATIONS', '444')
+  @Permissions('app_aim', 'resource_iam_applications', '444')
   @ApiOperation({ summary: 'Obtener diagrama de la aplicación' })
   @ApiParam({ name: 'id', description: 'UUID de la aplicación', format: 'uuid' })
   @ApiQuery({

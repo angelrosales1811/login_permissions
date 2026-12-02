@@ -13,7 +13,7 @@ export class MenuResponseDto {
 
   name!: string;
 
-  icon?: string;
+  icon?: string | null;
 
   items!: MenuItemResponseDto[];
 }

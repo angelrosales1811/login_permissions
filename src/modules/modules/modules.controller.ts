@@ -14,8 +14,8 @@ import {
 } from '@nestjs/common';
 
 import {
-  ApiBearerAuth,
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiBody,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -34,19 +34,19 @@ import { PermissionsGuard } from '../auth/guards/permission.guard';
 
 import { ModulesService } from './modules.service';
 
+import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import { AssignModuleResourceDto } from './dto/assign-module-resource.dto';
 import { CreateModuleDto } from './dto/create-module.dto';
 import { UpdateModuleResourceStatusDto } from './dto/update-module-resource-status.dto';
 import { UpdateModuleResourcesDto } from './dto/update-module-resources.dto';
 import { UpdateModuleDto } from './dto/update-module.dto';
-import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
-import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
-import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
-import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
-import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
-import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
 @ApiTags('Modules')
 @ApiBearerAuth('JWT-auth')
@@ -97,7 +97,7 @@ export class ModulesController {
     status: 409,
     description: 'El módulo ya existe',
   })
-  @Permissions('IAM', 'MODULES', '755')
+  @Permissions('app_aim', 'resource_iam_modules', '755')
   create(@Body() dto: CreateModuleDto) {
     return this.modulesService.create(dto);
   }
@@ -134,7 +134,7 @@ export class ModulesController {
     status: 200,
     description: 'Listado de módulos obtenido correctamente',
   })
-  @Permissions('IAM', 'MODULES', '444')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
   @ApiQuery({
     name: 'active',
     required: false,
@@ -180,7 +180,7 @@ export class ModulesController {
     status: 404,
     description: 'Módulo no encontrado',
   })
-  @Permissions('IAM', 'MODULES', '444')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
   findOne(@Param('id') id: string) {
     return this.modulesService.findOne(id);
   }
@@ -216,7 +216,7 @@ export class ModulesController {
     name: 'includeInactive',
     required: false,
   })
-  @Permissions('IAM', 'MODULES', '444')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
   getModuleResources(@Param('id') id: string, @Query() query: CatalogFilterDto) {
     return this.modulesService.getModuleResources(id, query);
   }
@@ -231,7 +231,7 @@ export class ModulesController {
   @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'MODULES', '644')
+  @Permissions('app_aim', 'resource_iam_modules', '644')
   assignModuleResource(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AssignModuleResourceDto
@@ -250,7 +250,7 @@ export class ModulesController {
   @ApiNotFoundResponse({ description: 'La relación o una entidad relacionada no existe.' })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'MODULES', '777')
+  @Permissions('app_aim', 'resource_iam_modules', '777')
   updateModuleResourceStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('resourceId', ParseUUIDPipe) resourceId: string,
@@ -269,7 +269,7 @@ export class ModulesController {
   @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'MODULES', '644')
+  @Permissions('app_aim', 'resource_iam_modules', '644')
   updateModuleResources(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateModuleResourcesDto
@@ -290,7 +290,7 @@ export class ModulesController {
   @ApiNotFoundResponse({ description: 'Módulo o recurso no encontrado o inactivo.' })
   @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
   @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
-  @Permissions('IAM', 'MODULES', '644')
+  @Permissions('app_aim', 'resource_iam_modules', '644')
   getModuleResourcesImpact(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateModuleResourcesDto
@@ -330,7 +330,7 @@ export class ModulesController {
     status: 404,
     description: 'Módulo no encontrado',
   })
-  @Permissions('IAM', 'MODULES', '644')
+  @Permissions('app_aim', 'resource_iam_modules', '644')
   update(@Param('id') id: string, @Body() dto: UpdateModuleDto) {
     return this.modulesService.update(id, dto);
   }
@@ -367,13 +367,13 @@ export class ModulesController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'MODULES', '777')
+  @Permissions('app_aim', 'resource_iam_modules', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateStatusDto) {
     return this.modulesService.updateStatus(id, dto.active);
   }
 
   @Get(':id/relations')
-  @Permissions('IAM', 'MODULES', '444')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
   @ApiOperation({ summary: 'Consultar relaciones del módulo' })
   @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
   @ApiQuery({
@@ -396,7 +396,7 @@ export class ModulesController {
   }
 
   @Get(':id/diagram')
-  @Permissions('IAM', 'MODULES', '444')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
   @ApiOperation({ summary: 'Obtener diagrama del módulo' })
   @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
   @ApiQuery({

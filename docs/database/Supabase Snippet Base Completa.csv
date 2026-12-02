@@ -1,0 +1,226 @@
+table_schema,table_name,ordinal_position,column_name,data_type,udt_name,character_maximum_length,numeric_precision,numeric_scale,is_nullable,column_default,key_type,pk_constraint,fk_constraint,referenced_schema,referenced_table,referenced_column,update_rule,delete_rule
+public,applications,1,id,uuid,uuid,null,null,null,NO,gen_random_uuid(),PK,applications_pkey,null,null,null,null,null,null
+public,applications,2,code,character varying,varchar,50,null,null,NO,null,null,null,null,null,null,null,null,null
+public,applications,3,name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,applications,4,description,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,5,icon,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,6,route,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,7,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,applications,12,module,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,13,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,14,created_at,timestamp with time zone,timestamptz,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,15,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,16,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,17,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,applications,18,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,menu_items_pkey,null,null,null,null,null,null
+public,menu_items,2,menu_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menu_item_menu,public,menus,id,NO ACTION,NO ACTION
+public,menu_items,3,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,menu_items,4,external_name,character varying,varchar,150,null,null,NO,null,null,null,null,null,null,null,null,null
+public,menu_items,5,route,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,6,icon,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,7,display_order,integer,int4,null,32,0,YES,0,null,null,null,null,null,null,null,null
+public,menu_items,8,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,menu_items,9,module_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_menu_item_module,public,modules,id,NO ACTION,NO ACTION
+public,menu_items,10,application_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menu_item_application,public,applications,id,NO ACTION,NO ACTION
+public,menu_items,11,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menu_items,12,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menu_items,13,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,14,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,15,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_items,16,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_permissions,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,menu_permissions_pkey,null,null,null,null,null,null
+public,menu_permissions,2,menu_item_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menu_permission_item,public,menu_items,id,NO ACTION,NO ACTION
+public,menu_permissions,3,permission_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menu_permission_permission,public,permissions,id,NO ACTION,NO ACTION
+public,menu_permissions,4,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,menu_permissions,5,application_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menu_permission_application,public,applications,id,NO ACTION,NO ACTION
+public,menu_permissions,6,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_permissions,7,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menu_permissions,8,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_permissions,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menu_permissions,10,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menu_permissions,11,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menus,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,menus_pkey,null,null,null,null,null,null
+public,menus,2,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,menus,3,external_name,character varying,varchar,150,null,null,NO,null,null,null,null,null,null,null,null,null
+public,menus,4,icon,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menus,5,display_order,integer,int4,null,32,0,YES,0,null,null,null,null,null,null,null,null
+public,menus,6,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,menus,7,application_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_menus_application,public,applications,id,NO ACTION,NO ACTION
+public,menus,8,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menus,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,menus,10,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menus,11,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menus,12,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,menus,13,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,module_resources,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,module_resources_pkey,null,null,null,null,null,null
+public,module_resources,2,module_id,uuid,uuid,null,null,null,NO,null,FK,null,module_resources_module_id_fkey,public,modules,id,NO ACTION,NO ACTION
+public,module_resources,3,resource_id,uuid,uuid,null,null,null,NO,null,FK,null,module_resources_resource_id_fkey,public,resources,id,NO ACTION,NO ACTION
+public,module_resources,4,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,module_resources,5,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,module_resources,6,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,module_resources,7,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,module_resources,8,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,module_resources,9,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,module_resources,10,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,modules_pkey,null,null,null,null,null,null
+public,modules,2,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,modules,3,external_name,character varying,varchar,150,null,null,NO,null,null,null,null,null,null,null,null,null
+public,modules,4,route,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,5,icon,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,6,display_order,integer,int4,null,32,0,YES,0,null,null,null,null,null,null,null,null
+public,modules,7,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,modules,8,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,9,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,modules,10,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,11,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,modules,12,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,13,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,modules,14,application_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_modules_application,public,applications,id,NO ACTION,NO ACTION
+public,permissions,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,permissions_pkey,null,null,null,null,null,null
+public,permissions,2,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,permissions,3,external_name,character varying,varchar,150,null,null,YES,null,null,null,null,null,null,null,null,null
+public,permissions,4,permission_code,character varying,varchar,3,null,null,NO,null,null,null,null,null,null,null,null,null
+public,permissions,5,description,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,permissions,6,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,permissions,7,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,permissions,8,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,permissions,9,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,permissions,10,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,permissions,11,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,permissions,12,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,resources_pkey,null,null,null,null,null,null
+public,resources,2,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,resources,3,external_name,character varying,varchar,150,null,null,NO,null,null,null,null,null,null,null,null,null
+public,resources,4,description,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,5,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,resources,6,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,7,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,resources,8,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,resources,10,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,11,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,resources,12,application_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_resources_application,public,applications,id,NO ACTION,NO ACTION
+public,role_modules,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,role_modules_pkey,null,null,null,null,null,null
+public,role_modules,2,role_id,uuid,uuid,null,null,null,NO,null,FK,null,role_modules_role_id_fkey,public,roles,id,NO ACTION,NO ACTION
+public,role_modules,3,module_id,uuid,uuid,null,null,null,NO,null,FK,null,role_modules_module_id_fkey,public,modules,id,NO ACTION,NO ACTION
+public,role_modules,4,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,role_modules,5,application_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_role_modules_application,public,applications,id,NO ACTION,NO ACTION
+public,role_modules,6,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_modules,7,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,role_modules,8,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_modules,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,role_modules,10,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_modules,11,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_permissions,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,role_permissions_pkey,null,null,null,null,null,null
+public,role_permissions,2,role_id,uuid,uuid,null,null,null,NO,null,FK,null,role_permissions_role_id_fkey,public,roles,id,NO ACTION,NO ACTION
+public,role_permissions,3,resource_id,uuid,uuid,null,null,null,NO,null,FK,null,role_permissions_resource_id_fkey,public,resources,id,NO ACTION,NO ACTION
+public,role_permissions,4,permission_id,uuid,uuid,null,null,null,NO,null,FK,null,role_permissions_permission_id_fkey,public,permissions,id,NO ACTION,NO ACTION
+public,role_permissions,5,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,role_permissions,6,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_permissions,7,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,role_permissions,8,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_permissions,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,role_permissions,10,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_permissions,11,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,role_permissions,12,application_id,uuid,uuid,null,null,null,NO,null,FK,null,fk_role_permissions_application,public,applications,id,NO ACTION,NO ACTION
+public,roles,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,roles_pkey,null,null,null,null,null,null
+public,roles,2,internal_name,character varying,varchar,100,null,null,NO,null,null,null,null,null,null,null,null,null
+public,roles,3,external_name,character varying,varchar,150,null,null,NO,null,null,null,null,null,null,null,null,null
+public,roles,4,description,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,roles,5,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,roles,6,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,roles,7,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,roles,8,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,roles,9,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,roles,10,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,roles,11,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,user_profiles_pkey,null,null,null,null,null,null
+public,user_profiles,2,auth_user_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+public,user_profiles,3,email,character varying,varchar,255,null,null,NO,null,null,null,null,null,null,null,null,null
+public,user_profiles,4,full_name,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,5,avatar_url,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,7,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+public,user_profiles,8,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,9,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,user_profiles,10,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,11,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,user_profiles,12,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_profiles,13,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_roles,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,user_roles_pkey,null,null,null,null,null,null
+public,user_roles,2,user_id,uuid,uuid,null,null,null,NO,null,FK,null,user_roles_user_id_fkey,public,user_profiles,id,NO ACTION,NO ACTION
+public,user_roles,3,role_id,uuid,uuid,null,null,null,NO,null,FK,null,user_roles_role_id_fkey,public,roles,id,NO ACTION,NO ACTION
+public,user_roles,4,active,boolean,bool,null,null,null,NO,true,null,null,null,null,null,null,null,null
+public,user_roles,5,created_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_roles,6,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,user_roles,7,updated_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_roles,8,updated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,user_roles,9,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_roles,10,ip_update,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_sessions,1,id,uuid,uuid,null,null,null,NO,uuid_generate_v4(),PK,user_sessions_pkey,null,null,null,null,null,null
+public,user_sessions,2,user_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+public,user_sessions,3,login_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+public,user_sessions,4,logout_at,timestamp with time zone,timestamptz,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_sessions,5,ip,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_sessions,6,user_agent,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+public,user_sessions,7,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+security,audit_log,1,id,bigint,int8,null,64,0,NO,nextval('security.audit_log_id_seq'::regclass),PK,audit_log_pkey,null,null,null,null,null,null
+security,audit_log,2,user_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,3,module_name,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,4,entity_name,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,5,record_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,6,action,character varying,varchar,50,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,7,old_values,jsonb,jsonb,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,8,new_values,jsonb,jsonb,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,9,ip,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+security,audit_log,10,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+security,audit_log,11,application_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_audit_log_application,public,applications,id,NO ACTION,NO ACTION
+security,audit_log,12,success,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+security,login_attempts,1,id,bigint,int8,null,64,0,NO,nextval('security.login_attempts_id_seq'::regclass),PK,login_attempts_pkey,null,null,null,null,null,null
+security,login_attempts,2,email,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+security,login_attempts,3,auth_user_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,login_attempts,4,ip,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+security,login_attempts,5,user_agent,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,login_attempts,6,success,boolean,bool,null,null,null,NO,false,null,null,null,null,null,null,null,null
+security,login_attempts,7,failure_reason,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+security,login_attempts,8,attempted_at,timestamp with time zone,timestamptz,null,null,null,NO,now(),null,null,null,null,null,null,null,null
+security,login_attempts,9,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+security,permission_cache,1,id,uuid,uuid,null,null,null,NO,gen_random_uuid(),PK,permission_cache_pkey,null,null,null,null,null,null
+security,permission_cache,2,user_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,permission_cache,3,role_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,permission_cache,4,resource_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,permission_cache,5,permission_code,character varying,varchar,3,null,null,NO,null,null,null,null,null,null,null,null,null
+security,permission_cache,6,calculated_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+security,permission_cache,7,active,boolean,bool,null,null,null,YES,true,null,null,null,null,null,null,null,null
+security,permission_cache,8,application_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_permission_cache_application,public,applications,id,NO ACTION,NO ACTION
+security,permission_cache,9,permission_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,1,id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,2,user_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,3,role_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,4,resource_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,5,permission_code,character varying,varchar,3,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,6,calculated_at,timestamp with time zone,timestamptz,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,7,active,boolean,bool,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,8,application_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,permission_cache_backup_20261122,9,permission_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,1,id,uuid,uuid,null,null,null,NO,gen_random_uuid(),PK,refresh_tokens_pkey,null,null,null,null,null,null
+security,refresh_tokens,2,user_id,uuid,uuid,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,3,token_hash,text,text,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,4,expires_at,timestamp with time zone,timestamptz,null,null,null,NO,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,5,revoked,boolean,bool,null,null,null,YES,false,null,null,null,null,null,null,null,null
+security,refresh_tokens,6,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+security,refresh_tokens,7,ip_creation,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,8,token_family,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,9,replaced_by,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,10,used_at,timestamp without time zone,timestamp,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,refresh_tokens,11,session_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,1,id,bigint,int8,null,64,0,NO,nextval('security.user_access_log_id_seq'::regclass),PK,user_access_log_pkey,null,null,null,null,null,null
+security,user_access_log,2,user_id,uuid,uuid,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,3,action,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,4,module_name,character varying,varchar,100,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,5,endpoint,character varying,varchar,255,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,6,method,character varying,varchar,10,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,7,ip,character varying,varchar,45,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,8,user_agent,text,text,null,null,null,YES,null,null,null,null,null,null,null,null,null
+security,user_access_log,9,created_at,timestamp with time zone,timestamptz,null,null,null,YES,now(),null,null,null,null,null,null,null,null
+security,user_access_log,10,application_id,uuid,uuid,null,null,null,YES,null,FK,null,fk_user_access_log_application,public,applications,id,NO ACTION,NO ACTION

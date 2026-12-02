@@ -10,8 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -27,16 +27,16 @@ import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 
+import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
+import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
+import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceStatusDto } from './dto/update-resource-status.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 import { ResourcesService } from './resources.service';
-import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
-import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
-import { catalogRelationsExample, diagramExample } from '../../common/dto/catalog-api-examples';
-import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
-import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
 
 @ApiTags('Resources')
 @ApiBearerAuth('JWT-auth')
@@ -97,7 +97,7 @@ export class ResourcesController {
     status: 409,
     description: 'El recurso ya existe',
   })
-  @Permissions('IAM', 'RESOURCES', '755')
+  @Permissions('app_aim', 'resource_iam_resources', '755')
   create(@Body() createResourceDto: CreateResourceDto) {
     return this.resourcesService.create(createResourceDto);
   }
@@ -133,7 +133,7 @@ export class ResourcesController {
     status: 200,
     description: 'Listado de recursos obtenido correctamente',
   })
-  @Permissions('IAM', 'RESOURCES', '444')
+  @Permissions('app_aim', 'resource_iam_resources', '444')
   @ApiQuery({
     name: 'active',
     required: false,
@@ -179,7 +179,7 @@ export class ResourcesController {
     status: 404,
     description: 'Recurso no encontrado',
   })
-  @Permissions('IAM', 'RESOURCES', '444')
+  @Permissions('app_aim', 'resource_iam_resources', '444')
   findOne(@Param('id') id: string) {
     return this.resourcesService.findOne(id);
   }
@@ -216,7 +216,7 @@ export class ResourcesController {
     status: 404,
     description: 'Recurso no encontrado',
   })
-  @Permissions('IAM', 'RESOURCES', '644')
+  @Permissions('app_aim', 'resource_iam_resources', '644')
   update(@Param('id') id: string, @Body() updateResourceDto: UpdateResourceDto) {
     return this.resourcesService.update(id, updateResourceDto);
   }
@@ -253,13 +253,13 @@ export class ResourcesController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'RESOURCES', '777')
+  @Permissions('app_aim', 'resource_iam_resources', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdateResourceStatusDto) {
     return this.resourcesService.updateStatus(id, dto.active);
   }
 
   @Get(':id/relations')
-  @Permissions('IAM', 'RESOURCES', '444')
+  @Permissions('app_aim', 'resource_iam_resources', '444')
   @ApiOperation({ summary: 'Consultar relaciones del recurso' })
   @ApiParam({ name: 'id', description: 'UUID del recurso', format: 'uuid' })
   @ApiQuery({
@@ -282,7 +282,7 @@ export class ResourcesController {
   }
 
   @Get(':id/diagram')
-  @Permissions('IAM', 'RESOURCES', '444')
+  @Permissions('app_aim', 'resource_iam_resources', '444')
   @ApiOperation({ summary: 'Obtener diagrama del recurso' })
   @ApiParam({ name: 'id', description: 'UUID del recurso', format: 'uuid' })
   @ApiQuery({

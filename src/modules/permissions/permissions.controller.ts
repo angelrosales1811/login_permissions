@@ -10,8 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBearerAuth,
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -27,17 +27,17 @@ import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 
+import { catalogRelationsExample } from '../../common/dto/catalog-api-examples';
 import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
+import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
+import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
 import { CreatePermissionDto } from './dto/create-permission.dto';
 import { EffectivePermissionsResponseDto } from './dto/effective-permissions-response.dto';
 import { UpdatePermissionStatusDto } from './dto/update-permission-status.dto';
 import { UpdatePermissionDto } from './dto/update-permission.dto';
 import { PermissionsService } from './permissions.service';
-import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
-import { catalogRelationsExample } from '../../common/dto/catalog-api-examples';
-import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-response.dto';
 
 @ApiTags('Permissions')
 @ApiBearerAuth('JWT-auth')
@@ -75,7 +75,7 @@ export class PermissionsController {
     status: 409,
     description: 'Ya existe un permiso con ese código',
   })
-  @Permissions('IAM', 'PERMISSIONS', '755')
+  @Permissions('app_aim', 'resource_iam_permissions', '755')
   create(@Body() createPermissionDto: CreatePermissionDto) {
     return this.permissionsService.create(createPermissionDto);
   }
@@ -108,7 +108,7 @@ export class PermissionsController {
     status: 200,
     description: 'Listado de permisos',
   })
-  @Permissions('IAM', 'PERMISSIONS', '444')
+  @Permissions('app_aim', 'resource_iam_permissions', '444')
   @ApiQuery({
     name: 'active',
     required: false,
@@ -150,7 +150,7 @@ export class PermissionsController {
       },
     },
   })
-  @Permissions('IAM', 'PERMISSIONS', '444')
+  @Permissions('app_aim', 'resource_iam_permissions', '444')
   cacheHealth() {
     return this.permissionsService.cacheHealth();
   }
@@ -213,7 +213,7 @@ export class PermissionsController {
     status: 404,
     description: 'Permiso no encontrado',
   })
-  @Permissions('IAM', 'PERMISSIONS', '444')
+  @Permissions('app_aim', 'resource_iam_permissions', '444')
   findOne(@Param('id') id: string) {
     return this.permissionsService.findOne(id);
   }
@@ -235,7 +235,7 @@ export class PermissionsController {
     status: 200,
     description: 'Permiso actualizado',
   })
-  @Permissions('IAM', 'PERMISSIONS', '644')
+  @Permissions('app_aim', 'resource_iam_permissions', '644')
   update(@Param('id') id: string, @Body() updatePermissionDto: UpdatePermissionDto) {
     return this.permissionsService.update(id, updatePermissionDto);
   }
@@ -267,7 +267,7 @@ export class PermissionsController {
     status: 200,
     description: 'Estado actualizado',
   })
-  @Permissions('IAM', 'PERMISSIONS', '777')
+  @Permissions('app_aim', 'resource_iam_permissions', '777')
   updateStatus(@Param('id') id: string, @Body() dto: UpdatePermissionStatusDto) {
     return this.permissionsService.updateStatus(id, dto.active);
   }
@@ -315,7 +315,7 @@ export class PermissionsController {
     status: 404,
     description: 'Usuario no encontrado',
   })
-  @Permissions('IAM', 'PERMISSIONS', '777')
+  @Permissions('app_aim', 'resource_iam_permissions', '777')
   rebuildUserCache(
     @Param('userId')
     userId: string
@@ -362,13 +362,13 @@ export class PermissionsController {
     status: 403,
     description: 'Permisos insuficientes',
   })
-  @Permissions('IAM', 'PERMISSIONS', '777')
+  @Permissions('app_aim', 'resource_iam_permissions', '777')
   rebuildAllCaches() {
     return this.permissionsService.rebuildAllCaches();
   }
 
   @Get(':id/relations')
-  @Permissions('IAM', 'PERMISSIONS', '444')
+  @Permissions('app_aim', 'resource_iam_permissions', '444')
   @ApiOperation({ summary: 'Consultar relaciones del permiso' })
   @ApiParam({ name: 'id', description: 'UUID del permiso', format: 'uuid' })
   @ApiQuery({

@@ -19,6 +19,7 @@ import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from './entities/user-profile.entity';
 import { UsersService } from './users.service';
+import { TreeSnapshotService } from './tree-snapshot.service';
 
 describe('UsersService individual lifecycle', () => {
   let service: UsersService;
@@ -50,6 +51,13 @@ describe('UsersService individual lifecycle', () => {
   };
   const permissionCacheService = {
     rebuildUserPermissionCache: jest.fn(),
+  };
+  const navigationService = {
+    getMenuSnapshotByUser: jest.fn(),
+    recordMenuAccess: jest.fn(),
+  };
+  const treeSnapshotService = {
+    getOrBuild: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -83,9 +91,10 @@ describe('UsersService individual lifecycle', () => {
           useValue: {},
         })),
         { provide: PermissionCacheService, useValue: permissionCacheService },
+        { provide: TreeSnapshotService, useValue: treeSnapshotService },
         { provide: AuditContextService, useValue: auditContextService },
         { provide: AuditEntityService, useValue: auditEntityService },
-        { provide: NavigationService, useValue: {} },
+        { provide: NavigationService, useValue: navigationService },
         { provide: AuditLogService, useValue: auditLogService },
         { provide: AuthService, useValue: authService },
       ],
@@ -169,6 +178,42 @@ describe('UsersService individual lifecycle', () => {
         active: false,
       })
     );
+  });
+
+  it('hydrates user metadata and records navigation access when serving a cached tree', async () => {
+    const user = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      email: 'user@example.com',
+      full_name: 'User Name',
+      active: true,
+    });
+    const menuAccessAudit = {
+      moduleIds: ['module-id'],
+      permissionIds: ['permission-id'],
+      shouldRecord: true,
+    };
+    userProfileRepository.findOne.mockResolvedValue(user);
+    treeSnapshotService.getOrBuild.mockResolvedValue({
+      payload: {
+        accessTree: {
+          applications: [],
+        },
+        menus: [],
+        menuAccessAudit,
+      },
+      cacheHit: true,
+    });
+
+    await expect(service.getAccessTree(user.id)).resolves.toEqual({
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.full_name,
+      },
+      applications: [],
+    });
+
+    expect(navigationService.recordMenuAccess).toHaveBeenCalledWith(user.id, menuAccessAudit);
   });
 
   it('previews role replacement without saving relations or rebuilding the cache', async () => {

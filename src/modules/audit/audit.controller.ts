@@ -21,15 +21,15 @@ import { AuditHistoryQueryDto } from './dto/audit-history-query.dto';
 
 import { AuditHistoryResponseDto } from './dto/audit-history-response.dto';
 
-import { UserAccessHistoryQueryDto } from './dto/user-access-history-query.dto';
-import { GetAuditQueryDto } from './dto/get-audit-query.dto';
-import { AuditResponseDto } from './dto/audit-response.dto';
 import { AuditPaginationResponseDto } from './dto/audit-pagination-response.dto';
+import { AuditResponseDto } from './dto/audit-response.dto';
+import { GetAuditQueryDto } from './dto/get-audit-query.dto';
+import { UserAccessHistoryQueryDto } from './dto/user-access-history-query.dto';
 
 @ApiTags('Audit')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
-@Permissions('IAM', 'AUDIT', '444')
+@Permissions('app_aim', 'resource_iam_audit', '444')
 @Controller('audit')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}

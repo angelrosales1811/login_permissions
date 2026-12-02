@@ -24,7 +24,7 @@ export class SessionsController {
     description: 'Obtiene el historial de sesiones para consulta y auditoría.',
   })
   @ApiResponse({ status: 200, description: 'Historial de sesiones obtenido correctamente' })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   findAll() {
     return this.sessionsService.findAll();
   }
@@ -35,7 +35,7 @@ export class SessionsController {
     description: 'Obtiene las sesiones actualmente activas.',
   })
   @ApiResponse({ status: 200, description: 'Sesiones activas obtenidas correctamente' })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   findActive() {
     return this.sessionsService.findActive();
   }
@@ -46,7 +46,7 @@ export class SessionsController {
     description: 'Obtiene los totales de sesiones registradas, activas e inactivas.',
   })
   @ApiResponse({ status: 200, description: 'Estadísticas de sesiones obtenidas correctamente' })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   getStats() {
     return this.sessionsService.getStats();
   }
@@ -69,7 +69,7 @@ export class SessionsController {
   @ApiParam({ name: 'id', description: 'UUID de la sesión' })
   @ApiResponse({ status: 200, description: 'Sesión obtenida correctamente' })
   @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
-  @Permissions('IAM', 'USERS', '444')
+  @Permissions('app_aim', 'resource_iam_users', '444')
   findOne(@Param('id') id: string) {
     return this.sessionsService.findOne(id);
   }
@@ -83,7 +83,7 @@ export class SessionsController {
   @ApiResponse({ status: 200, description: 'Sesión revocada correctamente' })
   @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
   @ApiResponse({ status: 400, description: 'La sesión ya no está activa' })
-  @Permissions('IAM', 'USERS', '777')
+  @Permissions('app_aim', 'resource_iam_users', '777')
   async revoke(@Param('id') id: string) {
     const session = await this.sessionsService.findOne(id);
 
