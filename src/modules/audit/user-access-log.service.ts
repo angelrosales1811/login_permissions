@@ -45,7 +45,10 @@ export class UserAccessLogService {
 
         action: data.action,
 
-        module_name: this.requestContextService.getModuleName() ?? data.moduleName,
+        module_name:
+          data.moduleName === 'MONITORING'
+            ? data.moduleName
+            : (this.requestContextService.getModuleName() ?? data.moduleName),
 
         endpoint: data.endpoint,
 

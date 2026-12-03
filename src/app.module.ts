@@ -19,6 +19,7 @@ import { SessionsModule } from './modules/sessions/sessions.module';
 
 import { RequestContextMiddleware } from './common/middleware/request-context.middleware';
 import { AuditModule } from './modules/audit/audit.module';
+import { MonitoringModule } from './modules/monitoring/monitoring.module';
 
 import { APP_INTERCEPTOR } from '@nestjs/core';
 
@@ -70,6 +71,7 @@ import { AccessAuditInterceptor } from './common/interceptors/access-audit.inter
     ApplicationsModule,
     PermissionsModule,
     AuditModule,
+    MonitoringModule,
   ],
   providers: [
     {

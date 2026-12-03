@@ -17,25 +17,27 @@ export class AccessAuditInterceptor implements NestInterceptor {
     const endpoint: string = request.originalUrl;
     const moduleName = endpoint.includes('/auth')
       ? 'AUTH'
-      : endpoint.includes('/roles')
-        ? 'ROLES'
-        : endpoint.includes('/permissions')
-          ? 'PERMISSIONS'
-          : endpoint.includes('/resources')
-            ? 'RESOURCES'
-            : endpoint.includes('/modules')
-              ? 'MODULES'
-              : endpoint.includes('/applications')
-                ? 'APPLICATIONS'
-                : endpoint.includes('/users')
-                  ? 'USERS'
-                  : endpoint.includes('/audit')
-                    ? 'AUDIT'
-                    : endpoint.includes('/navigation')
-                      ? 'NAVIGATION'
-                      : 'UNKNOWN';
+      : endpoint.includes('/monitoring')
+        ? 'MONITORING'
+        : endpoint.includes('/roles')
+          ? 'ROLES'
+          : endpoint.includes('/permissions')
+            ? 'PERMISSIONS'
+            : endpoint.includes('/resources')
+              ? 'RESOURCES'
+              : endpoint.includes('/modules')
+                ? 'MODULES'
+                : endpoint.includes('/applications')
+                  ? 'APPLICATIONS'
+                  : endpoint.includes('/users')
+                    ? 'USERS'
+                    : endpoint.includes('/audit')
+                      ? 'AUDIT'
+                      : endpoint.includes('/navigation')
+                        ? 'NAVIGATION'
+                        : 'UNKNOWN';
 
-    const applicationCode = 'IAM';
+    const applicationCode = 'app_aim';
 
     return next.handle().pipe(
       tap(() => {

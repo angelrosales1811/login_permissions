@@ -1,0 +1,108 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { MonitoringController } from './monitoring.controller';
+import { MonitoringCatalogsService } from './services/monitoring-catalogs.service';
+import { MonitoringOverviewService } from './services/monitoring-overview.service';
+import { MonitoringUsersService } from './services/monitoring-users.service';
+
+describe('MonitoringController HTTP integration', () => {
+  let app: INestApplication<App>;
+  const overviewService = { getDashboard: jest.fn() };
+  const usersService = {
+    getActiveUsers: jest.fn(),
+    getTopUsers: jest.fn(),
+    getInactiveUsers: jest.fn(),
+  };
+  const catalogsService = {
+    getByApplication: jest.fn(),
+    getOrphans: jest.fn(),
+    getTopUsed: jest.fn(),
+    getTopUsedApplications: jest.fn(),
+    getRecent: jest.fn(),
+  };
+  const routeCases = [
+    { path: '/monitoring/dashboard', handler: overviewService.getDashboard },
+    { path: '/monitoring/users/active?days=14', handler: usersService.getActiveUsers },
+    { path: '/monitoring/users/top?days=14&page=2&limit=5', handler: usersService.getTopUsers },
+    { path: '/monitoring/users/inactive?days=14', handler: usersService.getInactiveUsers },
+    {
+      path: '/monitoring/catalogs/by-application',
+      handler: catalogsService.getByApplication,
+    },
+    { path: '/monitoring/catalogs/orphans?page=2&limit=10', handler: catalogsService.getOrphans },
+    {
+      path: '/monitoring/catalogs/top-used?days=7&limit=4',
+      handler: catalogsService.getTopUsed,
+    },
+    {
+      path: '/monitoring/applications/top-used?days=7&limit=4',
+      handler: catalogsService.getTopUsedApplications,
+    },
+    { path: '/monitoring/catalogs/recent?days=14&limit=5', handler: catalogsService.getRecent },
+  ];
+
+  beforeAll(async () => {
+    const builder = Test.createTestingModule({
+      controllers: [MonitoringController],
+      providers: [
+        { provide: MonitoringOverviewService, useValue: overviewService },
+        { provide: MonitoringUsersService, useValue: usersService },
+        { provide: MonitoringCatalogsService, useValue: catalogsService },
+      ],
+    });
+    const moduleRef: TestingModule = await builder
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        forbidNonWhitelisted: true,
+      })
+    );
+    await app.init();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    overviewService.getDashboard.mockResolvedValue({ generatedAt: '2026-12-01T00:00:00.000Z' });
+    usersService.getActiveUsers.mockResolvedValue({ items: [] });
+    usersService.getTopUsers.mockResolvedValue({ items: [] });
+    usersService.getInactiveUsers.mockResolvedValue({ items: [] });
+    catalogsService.getByApplication.mockResolvedValue({ applications: [] });
+    catalogsService.getOrphans.mockResolvedValue({ details: [] });
+    catalogsService.getTopUsed.mockResolvedValue({ items: [] });
+    catalogsService.getTopUsedApplications.mockResolvedValue({ items: [] });
+    catalogsService.getRecent.mockResolvedValue({ items: [] });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it.each(routeCases)(
+    'routes $path to the corresponding read service',
+    async ({ path, handler }) => {
+      await request(app.getHttpServer()).get(`/api/v1${path}`).expect(200);
+      expect(handler).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('rejects invalid periods and unknown query parameters', async () => {
+    await request(app.getHttpServer()).get('/api/v1/monitoring/users/active?days=0').expect(400);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/catalogs/recent?unexpected=true')
+      .expect(400);
+  });
+});
