@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -37,12 +38,21 @@ import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
+import { CreateMenuMenuItemDto } from './dto/create-menu-menu-item.dto';
+import { MenuMenuItemsService } from './menu-menu-items.service';
+import { UpdateMenuMenuItemDto } from './dto/update-menu-menu-item.dto';
+import { UpdateMenuMenuItemStatusDto } from './dto/update-menu-menu-item-status.dto';
+import { ReplaceMenuMenuItemsDto } from './dto/replace-menu-menu-items.dto';
+import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
 
 @ApiTags('Navigation')
 @Controller('navigation')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class NavigationController {
-  constructor(private readonly navigationService: NavigationService) {}
+  constructor(
+    private readonly navigationService: NavigationService,
+    private readonly menuMenuItemsService: MenuMenuItemsService
+  ) {}
 
   @Post('menus')
   @Permissions('app_aim', 'resource_iam_navigation', '755')
@@ -390,14 +400,124 @@ export class NavigationController {
 
   /////////////////////////////
 
+  @Post('menus/:menuId/items')
+  @Permissions('app_aim', 'resource_iam_navigation', '755')
+  @ApiOperation({
+    summary: 'Asociar un Menu Item a un menú',
+    description:
+      'Crea o reactiva la asociación independiente del Menu Item. El orden pertenece a esta relación.',
+  })
+  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
+  @ApiResponse({ status: 201, type: MenuMenuItemResponseDto })
+  @ApiResponse({ status: 404, description: 'Menú o Menu Item no encontrado' })
+  @ApiResponse({
+    status: 409,
+    description: 'El elemento ya está asociado o no pertenece a la misma aplicación',
+  })
+  createMenuMenuItem(
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Body() dto: CreateMenuMenuItemDto
+  ) {
+    return this.menuMenuItemsService.create(menuId, dto);
+  }
+
+  @Get('menus/:menuId/items/:menuItemId')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
+  @ApiOperation({ summary: 'Consultar una asociación menú-elemento' })
+  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
+  @ApiParam({ name: 'menuItemId', format: 'uuid', description: 'UUID del Menu Item' })
+  @ApiResponse({ status: 200, type: MenuMenuItemResponseDto })
+  @ApiResponse({ status: 404, description: 'Asociación no encontrada' })
+  findMenuMenuItem(
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Param('menuItemId', ParseUUIDPipe) menuItemId: string
+  ) {
+    return this.menuMenuItemsService.findOne(menuId, menuItemId);
+  }
+
+  @Patch('menus/:menuId/items/:menuItemId')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
+  @ApiOperation({
+    summary: 'Actualizar orden o descripción de una asociación',
+    description: 'description es únicamente un snapshot visual; no identifica ni autoriza.',
+  })
+  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
+  @ApiParam({ name: 'menuItemId', format: 'uuid', description: 'UUID del Menu Item' })
+  @ApiResponse({ status: 200, type: MenuMenuItemResponseDto })
+  @ApiResponse({ status: 409, description: 'Conflicto de orden activo en el menú' })
+  updateMenuMenuItem(
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Param('menuItemId', ParseUUIDPipe) menuItemId: string,
+    @Body() dto: UpdateMenuMenuItemDto
+  ) {
+    return this.menuMenuItemsService.update(menuId, menuItemId, dto);
+  }
+
+  @Patch('menus/:menuId/items/:menuItemId/status')
+  @Permissions('app_aim', 'resource_iam_navigation', '777')
+  @ApiOperation({ summary: 'Activar o desactivar una asociación menú-elemento' })
+  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
+  @ApiParam({ name: 'menuItemId', format: 'uuid', description: 'UUID del Menu Item' })
+  @ApiResponse({ status: 200, type: MenuMenuItemResponseDto })
+  @ApiResponse({
+    status: 409,
+    description: 'No se puede quitar el último elemento visible de un menú asignado a roles',
+  })
+  updateMenuMenuItemStatus(
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Param('menuItemId', ParseUUIDPipe) menuItemId: string,
+    @Body() dto: UpdateMenuMenuItemStatusDto
+  ) {
+    return this.menuMenuItemsService.updateStatus(menuId, menuItemId, dto.active);
+  }
+
+  @Get('menu-items/:menuItemId/menus')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
+  @ApiOperation({ summary: 'Listar menús asociados a un Menu Item' })
+  @ApiParam({ name: 'menuItemId', format: 'uuid', description: 'UUID del Menu Item' })
+  @ApiResponse({ status: 200, type: [MenuMenuItemResponseDto] })
+  findMenusByMenuItem(@Param('menuItemId', ParseUUIDPipe) menuItemId: string) {
+    return this.menuMenuItemsService.findMenusByMenuItem(menuItemId);
+  }
+
+  @Put('menus/:menuId/items')
+  @Permissions('app_aim', 'resource_iam_navigation', '644')
+  @ApiOperation({
+    summary: 'Reemplazar las asociaciones de elementos de un menú',
+    description:
+      'La operación es transaccional, conserva asociaciones desactivadas y valida que RoleMenus activos sigan teniendo un elemento visible.',
+  })
+  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
+  @ApiResponse({ status: 200, type: [MenuMenuItemResponseDto] })
+  @ApiResponse({
+    status: 409,
+    description: 'Lista duplicada, orden ocupado o menú sin elementos visibles',
+  })
+  replaceMenuMenuItems(
+    @Param('menuId', ParseUUIDPipe) menuId: string,
+    @Body() dto: ReplaceMenuMenuItemsDto
+  ) {
+    return this.menuMenuItemsService.replace(menuId, dto);
+  }
+
   @Post('menu-items')
   @Permissions('app_aim', 'resource_iam_navigation', '755')
   @ApiOperation({
-    summary: 'Crear Menu Item',
+    summary: 'Crear Menu Item independiente',
+    description:
+      'Crea un Menu Item sin asociarlo a un menú ni asignarle un orden. Use POST /navigation/menus/:menuId/items para crear la asociación.',
   })
   @ApiResponse({
     status: 201,
     description: 'Menu Item creado correctamente',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Módulo no encontrado o inactivo',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'El módulo pertenece a otra aplicación o el internal_name ya existe',
   })
   createMenuItem(
     @Body()
@@ -465,7 +585,7 @@ export class NavigationController {
   })
   @ApiResponse({
     status: 409,
-    description: 'Conflicto de displayOrder dentro del menú',
+    description: 'El módulo/aplicación no coincide o el internal_name ya existe',
   })
   updateMenuItem(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateMenuItemDto) {
     return this.navigationService.updateMenuItem(id, dto);
@@ -474,7 +594,15 @@ export class NavigationController {
   @Patch('menu-items/:id/order')
   @Permissions('app_aim', 'resource_iam_navigation', '644')
   @ApiOperation({
-    summary: 'Reordenar Menu Item',
+    summary: 'Reordenar una asociación de Menu Item',
+    description:
+      'Ruta legacy. Requiere menuId para identificar la asociación; use PATCH /navigation/menus/:menuId/items/:menuItemId como contrato preferido.',
+    deprecated: true,
+  })
+  @ApiQuery({
+    name: 'menuId',
+    required: true,
+    description: 'UUID del menú cuya asociación debe reordenarse',
   })
   @ApiResponse({
     status: 200,
@@ -482,10 +610,14 @@ export class NavigationController {
   })
   @ApiResponse({
     status: 409,
-    description: 'Ya existe un Menu Item con ese displayOrder',
+    description: 'Ya existe una asociación activa con ese displayOrder',
   })
-  reorderMenuItem(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReorderMenuItemDto) {
-    return this.navigationService.reorderMenuItem(id, dto);
+  reorderMenuItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('menuId', ParseUUIDPipe) menuId: string,
+    @Body() dto: ReorderMenuItemDto
+  ) {
+    return this.navigationService.reorderMenuItem(menuId, id, dto);
   }
 
   @Patch('menu-items/:id/status')

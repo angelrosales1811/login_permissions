@@ -12,7 +12,7 @@ export class MonitoringCountDto {
 }
 
 export class MonitoringDashboardDto {
-  @ApiProperty({ type: String, format: 'date-time' })
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty({ type: MonitoringCountDto })
@@ -40,6 +40,9 @@ export class MonitoringDashboardDto {
   menuItems!: MonitoringCountDto;
 
   @ApiProperty({ type: MonitoringCountDto })
+  menuItemAssociations!: MonitoringCountDto;
+
+  @ApiProperty({ type: MonitoringCountDto })
   roleMenus!: MonitoringCountDto;
 
   @ApiProperty({ type: MonitoringCountDto })
@@ -59,7 +62,11 @@ export class MonitoringUserActivityDto {
   @ApiProperty()
   sessions!: number;
 
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '3 de diciembre de 2026 a las 14:51 horas',
+  })
   lastAccess!: string | null;
 }
 
@@ -78,12 +85,16 @@ export class MonitoringInactiveUserDto {
   @ApiProperty({ nullable: true })
   daysWithoutActivity!: number | null;
 
-  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '3 de diciembre de 2026 a las 14:51 horas',
+  })
   lastAccess!: string | null;
 }
 
 export class MonitoringUsersResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()
@@ -103,7 +114,7 @@ export class MonitoringUsersResponseDto {
 }
 
 export class MonitoringTopUsersResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()
@@ -123,7 +134,7 @@ export class MonitoringTopUsersResponseDto {
 }
 
 export class MonitoringInactiveUsersResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()
@@ -177,6 +188,9 @@ export class MonitoringApplicationCatalogDto {
   menuItems!: number;
 
   @ApiProperty()
+  menuItemAssociations!: number;
+
+  @ApiProperty()
   roleMenus!: number;
 
   @ApiProperty()
@@ -184,7 +198,7 @@ export class MonitoringApplicationCatalogDto {
 }
 
 export class MonitoringApplicationsCatalogResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty({ type: [MonitoringApplicationCatalogDto] })
@@ -232,7 +246,7 @@ export class MonitoringOrphanDetailDto {
 }
 
 export class MonitoringOrphansResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty({ type: MonitoringOrphanSummaryDto })
@@ -261,12 +275,12 @@ export class MonitoringTopUsedItemDto {
   @ApiProperty()
   hits!: number;
 
-  @ApiProperty({ type: String, format: 'date-time' })
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   lastAccess!: string;
 }
 
 export class MonitoringTopUsedResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()
@@ -289,12 +303,12 @@ export class MonitoringApplicationUsageDto {
   @ApiProperty()
   hits!: number;
 
-  @ApiProperty({ type: String, format: 'date-time' })
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   lastAccess!: string;
 }
 
 export class MonitoringApplicationsUsageResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()
@@ -311,7 +325,7 @@ export class MonitoringRecentCatalogItemDto {
   @ApiProperty()
   name!: string;
 
-  @ApiProperty({ type: String, format: 'date-time' })
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   createdAt!: string;
 
   @ApiProperty()
@@ -322,7 +336,7 @@ export class MonitoringRecentCatalogItemDto {
 }
 
 export class MonitoringRecentCatalogResponseDto {
-  @ApiProperty()
+  @ApiProperty({ type: String, example: '3 de diciembre de 2026 a las 14:51 horas' })
   generatedAt!: string;
 
   @ApiProperty()

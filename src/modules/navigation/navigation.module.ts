@@ -4,6 +4,7 @@ import { CommonModule } from '../../common/common.module';
 
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { MenuItemEntity } from './entities/menu-item.entity';
+import { MenuMenuItem } from './entities/menu-menu-item.entity';
 import { Menu } from './entities/menu.entity';
 
 import { NavigationController } from './navigation.controller';
@@ -16,6 +17,7 @@ import { Role } from '../roles/entities/role.entity';
 import { RoleMenu } from '../roles/entities/role-menu.entity';
 import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 import { MenusCatalogController } from './menus-catalog.controller';
+import { MenuMenuItemsService } from './menu-menu-items.service';
 
 @Module({
   imports: [
@@ -23,6 +25,7 @@ import { MenusCatalogController } from './menus-catalog.controller';
     TypeOrmModule.forFeature([
       Menu,
       MenuItemEntity,
+      MenuMenuItem,
       ModuleEntity,
       UserRole,
       Role,
@@ -33,7 +36,7 @@ import { MenusCatalogController } from './menus-catalog.controller';
     CatalogInsightsModule,
   ],
   controllers: [NavigationController, MenusCatalogController],
-  providers: [NavigationService],
+  providers: [NavigationService, MenuMenuItemsService],
   exports: [NavigationService],
 })
 export class NavigationModule {}

@@ -1,4 +1,4 @@
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
@@ -51,6 +51,9 @@ describe('RolesService relationship lifecycle', () => {
     applyUpdateAudit: jest.fn(),
   };
   const auditLogService = { record: jest.fn() };
+  const dataSource = {
+    query: jest.fn().mockResolvedValue([{ has_visible_item: true }]),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -65,6 +68,7 @@ describe('RolesService relationship lifecycle', () => {
       Object.assign(new RoleMenu(), data)
     );
     roleMenuRepository.save.mockImplementation((relation: RoleMenu) => Promise.resolve(relation));
+    dataSource.query.mockResolvedValue([{ has_visible_item: true }]);
     const app: TestingModule = await Test.createTestingModule({
       providers: [
         RolesService,
@@ -72,6 +76,7 @@ describe('RolesService relationship lifecycle', () => {
         { provide: getRepositoryToken(Role), useValue: roleRepository },
         { provide: getRepositoryToken(RoleMenu), useValue: roleMenuRepository },
         { provide: getRepositoryToken(Menu), useValue: menuRepository },
+        { provide: getDataSourceToken(), useValue: dataSource },
         { provide: getRepositoryToken(RolePermission), useValue: rolePermissionRepository },
         { provide: getRepositoryToken(Permission), useValue: permissionRepository },
         { provide: getRepositoryToken(Resource), useValue: resourceRepository },
@@ -165,6 +170,25 @@ describe('RolesService relationship lifecycle', () => {
     expect(auditLogService.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'ROLE_MENU_ASSIGNED' })
     );
+    expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining('menu_menu_items'), [
+      'menu-id',
+      'application-id',
+    ]);
+  });
+
+  it('rejects a role-menu assignment when the menu has no visible items', async () => {
+    menuRepository.findOne.mockResolvedValue({
+      id: 'menu-id',
+      applicationId: 'application-id',
+      active: true,
+    });
+    roleMenuRepository.findOne.mockResolvedValue(null);
+    dataSource.query.mockResolvedValue([{ has_visible_item: false }]);
+
+    await expect(service.assignRoleMenu('role-id', { menuId: 'menu-id' })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(roleMenuRepository.save).not.toHaveBeenCalled();
   });
 
   it('replaces role menus and leaves permission cache untouched', async () => {

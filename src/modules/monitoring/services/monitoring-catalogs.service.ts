@@ -14,6 +14,7 @@ import {
   MonitoringPeriodLimitQueryDto,
   MonitoringRecentQueryDto,
 } from '../dto/monitoring-query.dto';
+import { formatMonitoringDate } from '../monitoring-date.util';
 
 interface ApplicationCatalogRaw {
   application_id: string;
@@ -27,6 +28,7 @@ interface ApplicationCatalogRaw {
   permissions: number | string;
   menus: number | string;
   menu_items: number | string;
+  menu_item_associations: number | string;
   role_menus: number | string;
   user_roles: number | string;
 }
@@ -113,10 +115,14 @@ const ORPHANS_CTE = `
     WHERE menu.active IS TRUE
       AND NOT EXISTS (
         SELECT 1
-        FROM public.menu_items menu_item
-        WHERE menu_item.menu_id = menu.id
-          AND menu_item.application_id = menu.application_id
+        FROM public.menu_menu_items menu_item_link
+        INNER JOIN public.menu_items menu_item
+          ON menu_item.id = menu_item_link.menu_item_id
+          AND menu_item.application_id = menu_item_link.application_id
           AND menu_item.active IS TRUE
+        WHERE menu_item_link.menu_id = menu.id
+          AND menu_item_link.application_id = menu.application_id
+          AND menu_item_link.active IS TRUE
       )
 
     UNION ALL
@@ -307,14 +313,16 @@ export class MonitoringCatalogsService {
         FROM public.menus WHERE active IS TRUE GROUP BY application_id
       ),
       menu_item_counts AS (
-        SELECT menu.application_id, COUNT(menu_item.id)::int AS total
-        FROM public.menus menu
-        INNER JOIN public.menu_items menu_item
-          ON menu_item.menu_id = menu.id
-          AND menu_item.application_id = menu.application_id
-          AND menu_item.active IS TRUE
-        WHERE menu.active IS TRUE
-        GROUP BY menu.application_id
+        SELECT application_id, COUNT(*)::int AS total
+        FROM public.menu_items
+        WHERE active IS TRUE
+        GROUP BY application_id
+      ),
+      menu_item_association_counts AS (
+        SELECT application_id, COUNT(*)::int AS total
+        FROM public.menu_menu_items
+        WHERE active IS TRUE
+        GROUP BY application_id
       ),
       role_menu_counts AS (
         SELECT role_menu.application_id, COUNT(*)::int AS total
@@ -340,6 +348,7 @@ export class MonitoringCatalogsService {
         COALESCE(permission_counts.total, 0)::int AS permissions,
         COALESCE(menu_counts.total, 0)::int AS menus,
         COALESCE(menu_item_counts.total, 0)::int AS menu_items,
+        COALESCE(menu_item_association_counts.total, 0)::int AS menu_item_associations,
         COALESCE(role_menu_counts.total, 0)::int AS role_menus,
         COALESCE(user_role_counts.total, 0)::int AS user_roles
       FROM public.applications application
@@ -350,12 +359,14 @@ export class MonitoringCatalogsService {
       LEFT JOIN permission_counts ON permission_counts.application_id = application.id
       LEFT JOIN menu_counts ON menu_counts.application_id = application.id
       LEFT JOIN menu_item_counts ON menu_item_counts.application_id = application.id
+      LEFT JOIN menu_item_association_counts
+        ON menu_item_association_counts.application_id = application.id
       LEFT JOIN role_menu_counts ON role_menu_counts.application_id = application.id
       ORDER BY application.name, application.id
     `);
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       applications: rows.map((row) => ({
         applicationId: row.application_id,
         code: row.code,
@@ -368,6 +379,7 @@ export class MonitoringCatalogsService {
         permissions: Number(row.permissions),
         menus: Number(row.menus),
         menuItems: Number(row.menu_items),
+        menuItemAssociations: Number(row.menu_item_associations),
         roleMenus: Number(row.role_menus),
         userRoles: Number(row.user_roles),
       })),
@@ -388,7 +400,7 @@ export class MonitoringCatalogsService {
     const summary = row.summary;
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       summary: {
         rolesWithoutPermissions: Number(summary.rolesWithoutPermissions ?? 0),
         modulesWithoutResources: Number(summary.modulesWithoutResources ?? 0),
@@ -441,13 +453,13 @@ export class MonitoringCatalogsService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       items: rows.map((row) => ({
         entityType: row.entity_type,
         entityName: row.entity_name,
         hits: Number(row.hits),
-        lastAccess: this.toIso(row.last_access),
+        lastAccess: formatMonitoringDate(row.last_access),
       })),
     };
   }
@@ -476,14 +488,14 @@ export class MonitoringCatalogsService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       items: rows.map((row) => ({
         applicationId: row.application_id,
         code: row.code,
         name: row.name,
         hits: Number(row.hits),
-        lastAccess: this.toIso(row.last_access),
+        lastAccess: formatMonitoringDate(row.last_access),
       })),
     };
   }
@@ -526,12 +538,12 @@ export class MonitoringCatalogsService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       items: rows.map((row) => ({
         entityType: row.entity_type,
         name: row.name,
-        createdAt: this.toIso(row.created_at),
+        createdAt: formatMonitoringDate(row.created_at),
         daysAgo: Number(row.days_ago),
         active: row.active,
       })),
@@ -540,9 +552,5 @@ export class MonitoringCatalogsService {
 
   private cutoff(days: number): Date {
     return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  }
-
-  private toIso(value: Date | string): string {
-    return new Date(value).toISOString();
   }
 }

@@ -7,6 +7,7 @@ import {
   MonitoringUsersResponseDto,
 } from '../dto/monitoring-response.dto';
 import { MonitoringPeriodPageQueryDto } from '../dto/monitoring-query.dto';
+import { formatMonitoringDate } from '../monitoring-date.util';
 
 interface UserActivityRaw {
   total: number | string;
@@ -104,7 +105,7 @@ export class MonitoringUsersService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       total: this.totalFrom(rows),
       page: query.page,
@@ -113,7 +114,7 @@ export class MonitoringUsersService {
         userId: row.user_id,
         email: row.email,
         sessions: Number(row.sessions),
-        lastAccess: this.toIso(row.last_access),
+        lastAccess: this.formatDateOrNull(row.last_access),
       })),
     };
   }
@@ -138,7 +139,7 @@ export class MonitoringUsersService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       total: this.totalFrom(rows),
       page: query.page,
@@ -148,7 +149,7 @@ export class MonitoringUsersService {
         userId: row.user_id,
         email: row.email,
         sessions: Number(row.sessions),
-        lastAccess: this.toIso(row.last_access),
+        lastAccess: this.formatDateOrNull(row.last_access),
       })),
     };
   }
@@ -182,7 +183,7 @@ export class MonitoringUsersService {
     );
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: formatMonitoringDate(new Date()),
       days: query.days,
       total: this.totalFrom(rows),
       page: query.page,
@@ -192,7 +193,7 @@ export class MonitoringUsersService {
         email: row.email,
         daysWithoutActivity:
           row.days_without_activity === null ? null : Number(row.days_without_activity),
-        lastAccess: this.toIso(row.last_access),
+        lastAccess: this.formatDateOrNull(row.last_access),
       })),
     };
   }
@@ -205,7 +206,7 @@ export class MonitoringUsersService {
     return rows.length === 0 ? 0 : Number(rows[0].total);
   }
 
-  private toIso(value: Date | string | null): string | null {
-    return value === null ? null : new Date(value).toISOString();
+  private formatDateOrNull(value: Date | string | null): string | null {
+    return value === null ? null : formatMonitoringDate(value);
   }
 }

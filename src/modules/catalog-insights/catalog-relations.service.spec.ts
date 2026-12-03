@@ -48,6 +48,8 @@ describe('CatalogRelationsService', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[1][0]).toContain('UNION');
     expect(query.mock.calls[1][0]).toContain('rm.active = TRUE');
+    expect(query.mock.calls[1][0]).toContain('public.menu_menu_items item_link');
+    expect(query.mock.calls[1][0]).not.toContain('mi.menu_id = rmenu.menu_id');
   });
 
   it('allows inactive relations only when explicitly requested', async () => {
@@ -88,5 +90,16 @@ describe('CatalogRelationsService', () => {
 
     await expect(service.getMenuRelations('missing-id')).rejects.toBeInstanceOf(NotFoundException);
     expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves menu items through active menu-menu-item links', async () => {
+    query
+      .mockResolvedValueOnce([{ id: 'menu-1', label: 'Portfolio', active: true }])
+      .mockResolvedValueOnce([]);
+
+    await service.getMenuRelations('menu-1');
+
+    expect(query.mock.calls[1][0]).toContain('public.menu_menu_items item_link');
+    expect(query.mock.calls[1][0]).not.toContain('mi.menu_id = $1');
   });
 });

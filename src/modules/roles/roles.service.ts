@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 
 import { In, Repository } from 'typeorm';
 
@@ -62,6 +64,9 @@ export class RolesService {
 
     @InjectRepository(Menu)
     private readonly menuRepository: Repository<Menu>,
+
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
 
     // @InjectRepository(PermissionCache)
     // private readonly permissionCacheRepository: Repository<PermissionCache>,
@@ -348,6 +353,7 @@ export class RolesService {
     if (!menu) {
       throw new NotFoundException(`Menu ${dto.menuId} not found or inactive`);
     }
+    await this.assertMenuHasVisibleItem(menu.id, menu.applicationId);
 
     const existing = await this.roleMenuRepository.findOne({
       where: { role_id: roleId, menu_id: dto.menuId },
@@ -414,6 +420,7 @@ export class RolesService {
       if (!menu) {
         throw new NotFoundException(`Menu ${menuId} not found or inactive`);
       }
+      await this.assertMenuHasVisibleItem(menu.id, menu.applicationId);
       relation.application_id = menu.applicationId;
     }
 
@@ -458,6 +465,9 @@ export class RolesService {
       const missingMenuId = diff.incoming.find((menuId) => !activeMenuIds.has(menuId));
       throw new NotFoundException(`Menu ${missingMenuId} not found or inactive`);
     }
+    await Promise.all(
+      menus.map((menu) => this.assertMenuHasVisibleItem(menu.id, menu.applicationId))
+    );
 
     const relationByMenu = new Map(allRelations.map((relation) => [relation.menu_id, relation]));
     const menuById = new Map(menus.map((menu) => [menu.id, menu]));
@@ -468,6 +478,7 @@ export class RolesService {
       if (!relation) {
         throw new Error(`Missing role-menu relation for menu ${menuId}`);
       }
+
       const oldValues = { roleId, menuId, active: relation.active };
       relation.active = false;
       this.auditEntityService.applyUpdateAudit(relation, context);
@@ -538,6 +549,28 @@ export class RolesService {
         oldValues: { menuIds: currentRelations.map((relation) => relation.menu_id) },
         newValues: { menuIds: diff.incoming },
       });
+    }
+  }
+
+  private async assertMenuHasVisibleItem(menuId: string, applicationId: string): Promise<void> {
+    const [result] = await this.dataSource.query<Array<{ has_visible_item: boolean }>>(
+      `SELECT EXISTS (
+        SELECT 1
+        FROM public.menu_menu_items menu_item_link
+        INNER JOIN public.menu_items menu_item
+          ON menu_item.id = menu_item_link.menu_item_id
+          AND menu_item.application_id = menu_item_link.application_id
+        WHERE menu_item_link.menu_id = $1
+          AND menu_item_link.application_id = $2
+          AND menu_item_link.active IS TRUE
+          AND menu_item.active IS TRUE
+      ) AS has_visible_item`,
+      [menuId, applicationId]
+    );
+    if (!result?.has_visible_item) {
+      throw new ConflictException(
+        'No se puede asignar el menú: debe tener al menos una asociación activa con un Menu Item activo'
+      );
     }
   }
 

@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -10,38 +11,66 @@ import { Role } from '../roles/entities/role.entity';
 import { RoleMenu } from '../roles/entities/role-menu.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { MenuItemEntity } from './entities/menu-item.entity';
+import { MenuMenuItem } from './entities/menu-menu-item.entity';
 import { Menu } from './entities/menu.entity';
 import { NavigationService } from './navigation.service';
+import { MenuMenuItemsService } from './menu-menu-items.service';
+import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 
 describe('NavigationService RoleMenus', () => {
   let service: NavigationService;
-  const menuItemRepository = { find: jest.fn() };
-  const menuRepository = { find: jest.fn() };
+  const menuItemRepository = {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    create: jest.fn<MenuItemEntity, [Partial<MenuItemEntity>]>(),
+    save: jest.fn<Promise<MenuItemEntity>, [MenuItemEntity]>(),
+  };
+  const menuMenuItemRepository = { find: jest.fn(), findOne: jest.fn(), save: jest.fn() };
+  const menuRepository = { find: jest.fn(), findOne: jest.fn() };
   const roleRepository = { find: jest.fn(), findOne: jest.fn() };
+  const moduleRepository = { findOne: jest.fn() };
   const roleMenuRepository = {
     find: jest.fn<Promise<Partial<RoleMenu>[]>, [{ where: Record<string, unknown> }]>(),
   };
   const userRoleRepository = { find: jest.fn() };
+  const auditLogService = { record: jest.fn() };
+  const historyQueryBuilder = {
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    skip: jest.fn().mockReturnThis(),
+    take: jest.fn().mockReturnThis(),
+    getManyAndCount: jest.fn<Promise<[AuditLog[], number]>, []>(),
+  };
+  const auditRepository = { createQueryBuilder: jest.fn() };
+  const auditContextService = { getContext: jest.fn() };
+  const auditEntityService = {
+    applyCreationAudit: jest.fn(),
+    applyUpdateAudit: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    auditRepository.createQueryBuilder.mockReturnValue(historyQueryBuilder);
     const app: TestingModule = await Test.createTestingModule({
       providers: [
         NavigationService,
         { provide: getRepositoryToken(MenuItemEntity), useValue: menuItemRepository },
+        { provide: getRepositoryToken(MenuMenuItem), useValue: menuMenuItemRepository },
         { provide: getRepositoryToken(Menu), useValue: menuRepository },
         { provide: getRepositoryToken(Role), useValue: roleRepository },
         { provide: getRepositoryToken(RoleMenu), useValue: roleMenuRepository },
-        { provide: getRepositoryToken(ModuleEntity), useValue: {} },
+        { provide: getRepositoryToken(ModuleEntity), useValue: moduleRepository },
         { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: getRepositoryToken(RoleModule), useValue: {} },
-        { provide: getRepositoryToken(AuditLog), useValue: {} },
-        { provide: AuditContextService, useValue: { getContext: jest.fn() } },
+        { provide: getRepositoryToken(AuditLog), useValue: auditRepository },
         {
-          provide: AuditEntityService,
-          useValue: { applyCreationAudit: jest.fn(), applyUpdateAudit: jest.fn() },
+          provide: MenuMenuItemsService,
+          useValue: { assertMenuRemainsVisible: jest.fn() },
         },
-        { provide: AuditLogService, useValue: { record: jest.fn() } },
+        { provide: AuditContextService, useValue: auditContextService },
+        { provide: AuditEntityService, useValue: auditEntityService },
+        { provide: AuditLogService, useValue: auditLogService },
       ],
     }).compile();
 
@@ -70,22 +99,34 @@ describe('NavigationService RoleMenus', () => {
         displayOrder: 1,
       },
     ]);
-    const items = [
+    menuMenuItemRepository.find.mockResolvedValue([
       {
-        id: 'active-item',
         menuId: 'menu-id',
+        menuItemId: 'active-item',
         applicationId: 'app-id',
-        externalName: 'Dashboard',
         active: true,
         displayOrder: 1,
       },
       {
-        id: 'inactive-item',
         menuId: 'menu-id',
+        menuItemId: 'inactive-item',
+        applicationId: 'app-id',
+        active: true,
+        displayOrder: 2,
+      },
+    ]);
+    const items = [
+      {
+        id: 'active-item',
+        applicationId: 'app-id',
+        externalName: 'Dashboard',
+        active: true,
+      },
+      {
+        id: 'inactive-item',
         applicationId: 'app-id',
         externalName: 'Hidden',
         active: false,
-        displayOrder: 2,
       },
     ];
     menuItemRepository.find.mockImplementation(({ where }: { where: { active: boolean } }) =>
@@ -155,5 +196,195 @@ describe('NavigationService RoleMenus', () => {
 
     await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({ menus: [] });
     expect(menuItemRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('resolves a shared item once per menu regardless of how many roles assign that menu', async () => {
+    userRoleRepository.find.mockResolvedValue([
+      { role_id: 'role-one', active: true },
+      { role_id: 'role-two', active: true },
+    ]);
+    roleRepository.find.mockResolvedValue([
+      { id: 'role-one', active: true },
+      { id: 'role-two', active: true },
+    ]);
+    roleMenuRepository.find.mockResolvedValue([
+      { role_id: 'role-one', menu_id: 'menu-id', application_id: 'app-id', active: true },
+      { role_id: 'role-two', menu_id: 'menu-id', application_id: 'app-id', active: true },
+    ]);
+    menuRepository.find.mockResolvedValue([
+      {
+        id: 'menu-id',
+        applicationId: 'app-id',
+        externalName: 'Home',
+        active: true,
+        displayOrder: 1,
+      },
+    ]);
+    menuMenuItemRepository.find.mockResolvedValue([
+      {
+        menuId: 'menu-id',
+        menuItemId: 'shared-item',
+        applicationId: 'app-id',
+        active: true,
+        displayOrder: 4,
+      },
+    ]);
+    menuItemRepository.find.mockResolvedValue([
+      {
+        id: 'shared-item',
+        applicationId: 'app-id',
+        externalName: 'Shared',
+        active: true,
+      },
+    ]);
+
+    await expect(service.getMenuSnapshotByUser('user-id')).resolves.toMatchObject({
+      menus: [{ id: 'menu-id', items: [{ id: 'shared-item', name: 'Shared' }] }],
+    });
+  });
+
+  it('returns menu items with order from the menu association only', async () => {
+    menuRepository.findOne.mockResolvedValue({
+      id: 'menu-id',
+      applicationId: 'app-id',
+    });
+    menuMenuItemRepository.find.mockResolvedValue([
+      {
+        menuId: 'menu-id',
+        menuItemId: 'shared-item',
+        applicationId: 'app-id',
+        displayOrder: 6,
+        active: true,
+      },
+    ]);
+    menuItemRepository.find.mockResolvedValue([
+      {
+        id: 'shared-item',
+        applicationId: 'app-id',
+        externalName: 'Shared',
+        active: true,
+      },
+    ]);
+
+    await expect(service.findMenuItems('menu-id')).resolves.toMatchObject([
+      { id: 'shared-item', associationDisplayOrder: 6 },
+    ]);
+  });
+
+  it('creates a menu item independently from menus and order', async () => {
+    const dto = {
+      module_id: 'module-id',
+      internal_name: 'menu_item_portfolio_e_home',
+      external_name: 'Inicio',
+      route: '/',
+      icon: 'home',
+      application_id: 'app-id',
+    };
+    const auditContext = {
+      userId: 'actor-id',
+      applicationId: 'app-id',
+      ip: '127.0.0.1',
+      now: new Date(),
+    };
+    menuItemRepository.findOne.mockResolvedValue(null);
+    const itemToCreate = Object.assign(new MenuItemEntity(), {
+      moduleId: dto.module_id,
+      internalName: dto.internal_name,
+      externalName: dto.external_name,
+      route: dto.route,
+      icon: dto.icon,
+      applicationId: dto.application_id,
+      active: true,
+    });
+    menuItemRepository.create.mockReturnValue(itemToCreate);
+    menuItemRepository.save.mockResolvedValue(
+      Object.assign(new MenuItemEntity(), itemToCreate, { id: 'item-id' })
+    );
+    moduleRepository.findOne.mockResolvedValue({ id: 'module-id', application_id: 'app-id' });
+    auditContextService.getContext.mockReturnValue(auditContext);
+
+    await expect(service.createMenuItem(dto)).resolves.toMatchObject({
+      id: 'item-id',
+      moduleId: 'module-id',
+      applicationId: 'app-id',
+    });
+
+    const savedItem = menuItemRepository.create.mock.calls[0][0];
+    expect(savedItem).not.toHaveProperty('menuId');
+    expect(savedItem).not.toHaveProperty('displayOrder');
+    expect(menuMenuItemRepository.save).not.toHaveBeenCalled();
+    expect(auditLogService.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a duplicate internal name', async () => {
+    menuItemRepository.findOne.mockResolvedValue({
+      id: 'existing-item',
+      internalName: 'menu_item_portfolio_e_home',
+    });
+
+    await expect(
+      service.createMenuItem({
+        module_id: 'module-id',
+        internal_name: 'menu_item_portfolio_e_home',
+        external_name: 'Inicio',
+        application_id: 'app-id',
+      })
+    ).rejects.toThrow('Ya existe un Menu Item con internal_name');
+    expect(menuItemRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a module from a different application', async () => {
+    menuItemRepository.findOne.mockResolvedValue(null);
+    moduleRepository.findOne.mockResolvedValue({
+      id: 'module-id',
+      application_id: 'another-app',
+    });
+
+    await expect(
+      service.createMenuItem({
+        module_id: 'module-id',
+        internal_name: 'menu_item_portfolio_e_home',
+        external_name: 'Inicio',
+        application_id: 'app-id',
+      })
+    ).rejects.toThrow('El módulo y el Menu Item deben pertenecer a la misma aplicación');
+    expect(menuItemRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('omits legacy menu placement fields from Menu Item history snapshots', async () => {
+    const auditRecord = Object.assign(new AuditLog(), {
+      id: 'audit-id',
+      applicationId: 'app-id',
+      entityName: AUDIT_ENTITIES.MENU_ITEM,
+      oldValues: {
+        menuId: 'legacy-menu',
+        displayOrder: 1,
+        externalName: 'Anterior',
+      },
+      newValues: {
+        menu_id: 'legacy-menu',
+        display_order: 2,
+        externalName: 'Nuevo',
+      },
+    });
+    historyQueryBuilder.getManyAndCount.mockResolvedValue([[auditRecord], 1]);
+
+    const history = await service.getNavigationHistory(new NavigationHistoryQueryDto());
+
+    expect(history.items[0].oldValues).toEqual({ externalName: 'Anterior' });
+    expect(history.items[0].newValues).toEqual({ externalName: 'Nuevo' });
+  });
+
+  it('exports the new associations while retaining the legacy menuItems collection', async () => {
+    menuRepository.find.mockResolvedValue([]);
+    menuItemRepository.find.mockResolvedValue([{ id: 'legacy-item' }]);
+    menuMenuItemRepository.find.mockResolvedValue([{ id: 'association' }]);
+    roleMenuRepository.find.mockResolvedValue([]);
+
+    await expect(service.exportNavigation('json')).resolves.toMatchObject({
+      menuItems: [{ id: 'legacy-item' }],
+      menuItemAssociations: [{ id: 'association' }],
+      roleMenus: [],
+    });
   });
 });

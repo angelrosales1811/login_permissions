@@ -24,6 +24,7 @@ import { In, Repository } from 'typeorm';
 import { Module } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
 import { MenuItemEntity } from './entities/menu-item.entity';
+import { MenuMenuItem } from './entities/menu-menu-item.entity';
 import { RoleMenu } from '../roles/entities/role-menu.entity';
 import { Role } from '../roles/entities/role.entity';
 
@@ -32,11 +33,13 @@ import { CreateMenuItemDto } from './dto/create-menu-item.dto';
 import { MenuResponseDto } from './dto/menu-response.dto';
 import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
+import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
 
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
+import { MenuMenuItemsService } from './menu-menu-items.service';
 
 export interface MenuAccessAuditContext {
   moduleIds: string[];
@@ -54,6 +57,9 @@ export class NavigationService {
   constructor(
     @InjectRepository(MenuItemEntity)
     private readonly menuItemRepository: Repository<MenuItemEntity>,
+
+    @InjectRepository(MenuMenuItem)
+    private readonly menuMenuItemRepository: Repository<MenuMenuItem>,
 
     @InjectRepository(Menu)
     private readonly menuRepository: Repository<Menu>,
@@ -78,7 +84,8 @@ export class NavigationService {
 
     private readonly auditContextService: AuditContextService,
     private readonly auditEntityService: AuditEntityService,
-    private readonly auditLogService: AuditLogService
+    private readonly auditLogService: AuditLogService,
+    private readonly menuMenuItemsService: MenuMenuItemsService
   ) {}
 
   private async buildMenusFromRoleIds(roleIds: string[]): Promise<MenuResponseDto[]> {
@@ -122,10 +129,19 @@ export class NavigationService {
       return [];
     }
 
-    const menuItems = await this.menuItemRepository.find({
+    const menuItemLinks = await this.menuMenuItemRepository.find({
       where: { menuId: In([...activeMenuIds]), active: true },
-      order: { displayOrder: 'ASC' },
+      order: { menuId: 'ASC', displayOrder: 'ASC' },
     });
+    const menuItemIds = [...new Set(menuItemLinks.map((relation) => relation.menuItemId))];
+    if (!menuItemIds.length) {
+      return [];
+    }
+    const menuItems = await this.menuItemRepository.find({
+      where: { id: In(menuItemIds), active: true },
+    });
+    const menuItemById = new Map(menuItems.map((item) => [item.id, item]));
+    const seenMenuItems = new Set<string>();
 
     return menus
       .filter((menu) => activeMenuIds.has(menu.id))
@@ -133,14 +149,32 @@ export class NavigationService {
         id: menu.id,
         name: menu.externalName,
         icon: menu.icon,
-        items: menuItems
-          .filter((item) => item.menuId === menu.id && item.applicationId === menu.applicationId)
-          .map((item) => ({
-            id: item.id,
-            name: item.externalName,
-            route: item.route ?? undefined,
-            icon: item.icon ?? undefined,
-          })),
+        items: menuItemLinks
+          .filter(
+            (relation) =>
+              relation.menuId === menu.id && relation.applicationId === menu.applicationId
+          )
+          .filter((relation) => {
+            const key = `${relation.menuId}:${relation.menuItemId}`;
+            if (seenMenuItems.has(key)) {
+              return false;
+            }
+            seenMenuItems.add(key);
+            return true;
+          })
+          .map((relation) => {
+            const item = menuItemById.get(relation.menuItemId);
+            if (!item || item.applicationId !== relation.applicationId) {
+              return undefined;
+            }
+            return {
+              id: item.id,
+              name: item.externalName,
+              route: item.route ?? undefined,
+              icon: item.icon ?? undefined,
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== undefined),
       }))
       .filter((menu) => menu.items.length > 0);
   }
@@ -290,6 +324,15 @@ export class NavigationService {
     qb.take(limit);
 
     const [items, total] = await qb.getManyAndCount();
+    const sanitizedItems = items.map((item) =>
+      item.entityName === AUDIT_ENTITIES.MENU_ITEM
+        ? {
+            ...item,
+            oldValues: this.omitLegacyMenuItemFields(item.oldValues),
+            newValues: this.omitLegacyMenuItemFields(item.newValues),
+          }
+        : item
+    );
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.VIEW_NAVIGATION_HISTORY,
       moduleName: AUDIT_MODULES.NAVIGATION,
@@ -303,7 +346,7 @@ export class NavigationService {
       page,
       limit,
       total,
-      items,
+      items: sanitizedItems,
     };
   }
 
@@ -316,6 +359,10 @@ export class NavigationService {
 
     const items = await this.menuItemRepository.find();
 
+    const menuItemAssociations = await this.menuMenuItemRepository.find({
+      order: { menuId: 'ASC', displayOrder: 'ASC' },
+    });
+
     const roleMenus = await this.roleMenuRepository.find();
 
     await this.auditLogService.record({
@@ -327,6 +374,7 @@ export class NavigationService {
         format,
         menus: menus.length,
         menuItems: items.length,
+        menuItemAssociations: menuItemAssociations.length,
         roleMenus: roleMenus.length,
       },
     });
@@ -334,6 +382,7 @@ export class NavigationService {
       return {
         menus,
         menuItems: items,
+        menuItemAssociations,
         roleMenus,
       };
     }
@@ -347,6 +396,7 @@ export class NavigationService {
         applicationId: relation.application_id,
         active: relation.active,
       })),
+      menuItemAssociations,
     };
   }
 
@@ -566,8 +616,6 @@ export class NavigationService {
   }
 
   async createMenuItem(dto: CreateMenuItemDto): Promise<MenuItemEntity> {
-    await this.findMenuById(dto.menu_id);
-
     const module = await this.moduleRepository.findOne({
       where: {
         id: dto.module_id,
@@ -579,35 +627,35 @@ export class NavigationService {
       throw new NotFoundException('Módulo no encontrado');
     }
 
-    const exists = await this.menuItemRepository.findOne({
-      where: {
-        menuId: dto.menu_id,
-        displayOrder: dto.display_order,
-        active: true,
-      },
-    });
-
-    if (exists) {
-      throw new ConflictException(`Ya existe un Menu Item con displayOrder ${dto.display_order}`);
+    if (module.application_id !== dto.application_id) {
+      throw new ConflictException(
+        'El módulo y el Menu Item deben pertenecer a la misma aplicación'
+      );
     }
 
-    const item = this.menuItemRepository.create({
-      menuId: dto.menu_id,
+    const duplicate = await this.menuItemRepository.findOne({
+      where: { internalName: dto.internal_name },
+    });
+    if (duplicate) {
+      throw new ConflictException(`Ya existe un Menu Item con internal_name ${dto.internal_name}`);
+    }
+
+    const context = this.auditContextService.getContext();
+    if (!context.userId) {
+      throw new UnauthorizedException('Audit context not initialized');
+    }
+
+    const menuItem = this.menuItemRepository.create({
       moduleId: dto.module_id,
       internalName: dto.internal_name,
       externalName: dto.external_name,
       route: dto.route,
       icon: dto.icon,
-      displayOrder: dto.display_order,
       applicationId: dto.application_id,
       active: true,
     });
-
-    const context = this.auditContextService.getContext();
-
-    this.auditEntityService.applyCreationAudit(item, context);
-
-    const saved = await this.menuItemRepository.save(item);
+    this.auditEntityService.applyCreationAudit(menuItem, context);
+    const saved = await this.menuItemRepository.save(menuItem);
 
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.CREATE_MENU_ITEM,
@@ -621,74 +669,100 @@ export class NavigationService {
     return saved;
   }
 
-  async findMenuItems(menuId: string): Promise<MenuItemEntity[]> {
-    return this.menuItemRepository.find({
+  async findMenuItems(
+    menuId: string
+  ): Promise<Array<MenuItemEntity & { associationDisplayOrder: number }>> {
+    const menu = await this.findMenuById(menuId);
+    const relations = await this.menuMenuItemRepository.find({
       where: {
         menuId,
         active: true,
       },
-      order: {
-        displayOrder: 'ASC',
+      order: { displayOrder: 'ASC' },
+    });
+
+    if (!relations.length) {
+      return [];
+    }
+
+    const items = await this.menuItemRepository.find({
+      where: {
+        id: In([...new Set(relations.map((relation) => relation.menuItemId))]),
+        active: true,
       },
     });
+    const itemById = new Map(items.map((item) => [item.id, item]));
+    return relations
+      .filter((relation) => relation.applicationId === menu.applicationId)
+      .map((relation) => {
+        const item = itemById.get(relation.menuItemId);
+        if (!item || item.applicationId !== relation.applicationId) {
+          return undefined;
+        }
+        return { ...item, associationDisplayOrder: relation.displayOrder };
+      })
+      .filter(
+        (item): item is MenuItemEntity & { associationDisplayOrder: number } => item !== undefined
+      );
   }
 
   async updateMenuItem(id: string, dto: UpdateMenuItemDto): Promise<MenuItemEntity> {
     const menuItem = await this.findMenuItemById(id);
-
     const oldValues = { ...menuItem };
+    const targetApplicationId = dto.application_id ?? menuItem.applicationId;
+    const targetModuleId = dto.module_id ?? menuItem.moduleId;
 
-    if (dto.display_order !== undefined && dto.display_order !== menuItem.displayOrder) {
-      const duplicateOrder = await this.menuItemRepository.findOne({
-        where: {
-          menuId: menuItem.menuId,
-          displayOrder: dto.display_order,
-          active: true,
-        },
+    if (dto.module_id !== undefined || dto.application_id !== undefined) {
+      if (!targetModuleId) {
+        throw new ConflictException('El Menu Item debe pertenecer a un módulo válido');
+      }
+
+      const module = await this.moduleRepository.findOne({
+        where: { id: targetModuleId, active: true },
       });
-
-      if (duplicateOrder && duplicateOrder.id !== menuItem.id) {
+      if (!module) {
+        throw new NotFoundException('Módulo no encontrado');
+      }
+      if (module.application_id !== targetApplicationId) {
         throw new ConflictException(
-          `Ya existe un Menu Item activo con displayOrder ${dto.display_order}`
+          'El módulo y el Menu Item deben pertenecer a la misma aplicación'
         );
       }
     }
 
-    if (dto.module_id !== undefined) {
-      const module = await this.moduleRepository.findOne({
-        where: {
-          id: dto.module_id,
-          active: true,
-        },
+    if (dto.internal_name !== undefined && dto.internal_name !== menuItem.internalName) {
+      const duplicate = await this.menuItemRepository.findOne({
+        where: { internalName: dto.internal_name },
       });
-
-      if (!module) {
-        throw new NotFoundException('Módulo no encontrado');
+      if (duplicate && duplicate.id !== menuItem.id) {
+        throw new ConflictException(
+          `Ya existe un Menu Item con internal_name ${dto.internal_name}`
+        );
       }
+    }
 
-      menuItem.moduleId = dto.module_id;
+    if (targetApplicationId !== menuItem.applicationId) {
+      const associations = await this.menuMenuItemRepository.find({
+        where: { menuItemId: menuItem.id },
+      });
+      if (associations.some((association) => association.applicationId !== targetApplicationId)) {
+        throw new ConflictException(
+          'No se puede cambiar la aplicación de un Menu Item asociado a menús de otra aplicación'
+        );
+      }
     }
 
     menuItem.internalName = dto.internal_name ?? menuItem.internalName;
-
     menuItem.externalName = dto.external_name ?? menuItem.externalName;
-
     menuItem.route = dto.route ?? menuItem.route;
-
     menuItem.icon = dto.icon ?? menuItem.icon;
-
-    menuItem.displayOrder = dto.display_order ?? menuItem.displayOrder;
-
-    menuItem.applicationId = dto.application_id ?? menuItem.applicationId;
-
+    menuItem.moduleId = targetModuleId;
+    menuItem.applicationId = targetApplicationId;
     const context = this.auditContextService.getContext();
-
     if (!context.userId) {
       throw new UnauthorizedException('Audit context not initialized');
     }
-
     this.auditEntityService.applyUpdateAudit(menuItem, context);
-
     const updated = await this.menuItemRepository.save(menuItem);
 
     await this.auditLogService.record({
@@ -704,52 +778,14 @@ export class NavigationService {
     return updated;
   }
 
-  async reorderMenuItem(id: string, dto: ReorderMenuItemDto): Promise<MenuItemEntity> {
-    const menuItem = await this.findMenuItemById(id);
-
-    const oldValues = {
-      displayOrder: menuItem.displayOrder,
-    };
-
-    const duplicateOrder = await this.menuItemRepository.findOne({
-      where: {
-        menuId: menuItem.menuId,
-        displayOrder: dto.display_order,
-        active: true,
-      },
+  async reorderMenuItem(
+    menuId: string,
+    menuItemId: string,
+    dto: ReorderMenuItemDto
+  ): Promise<MenuMenuItemResponseDto> {
+    return this.menuMenuItemsService.update(menuId, menuItemId, {
+      display_order: dto.display_order,
     });
-
-    if (duplicateOrder && duplicateOrder.id !== menuItem.id) {
-      throw new ConflictException(
-        `Ya existe un Menu Item activo con displayOrder ${dto.display_order}`
-      );
-    }
-
-    menuItem.displayOrder = dto.display_order;
-
-    const context = this.auditContextService.getContext();
-
-    if (!context.userId) {
-      throw new UnauthorizedException('Audit context not initialized');
-    }
-
-    this.auditEntityService.applyUpdateAudit(menuItem, context);
-
-    const updated = await this.menuItemRepository.save(menuItem);
-
-    await this.auditLogService.record({
-      action: AUDIT_ACTIONS.REORDER_MENU_ITEM,
-      moduleName: AUDIT_MODULES.NAVIGATION,
-      entityName: AUDIT_ENTITIES.MENU_ITEM,
-      recordId: updated.id,
-      applicationId: updated.applicationId,
-      oldValues,
-      newValues: {
-        displayOrder: updated.displayOrder,
-      },
-    });
-
-    return updated;
   }
 
   async updateMenuItemStatus(id: string, active: boolean): Promise<MenuItemEntity> {
@@ -761,19 +797,12 @@ export class NavigationService {
       ...menuItem,
     };
 
-    if (active) {
-      const duplicateOrder = await this.menuItemRepository.findOne({
-        where: {
-          menuId: menuItem.menuId,
-          displayOrder: menuItem.displayOrder,
-          active: true,
-        },
+    if (!active && previousActive) {
+      const associations = await this.menuMenuItemRepository.find({
+        where: { menuItemId: id, active: true },
       });
-
-      if (duplicateOrder && duplicateOrder.id !== menuItem.id) {
-        throw new ConflictException(
-          `Ya existe un Menu Item activo con displayOrder ${menuItem.displayOrder}`
-        );
+      for (const association of associations) {
+        await this.menuMenuItemsService.assertMenuRemainsVisible(association.menuId, id);
       }
     }
 
@@ -808,5 +837,18 @@ export class NavigationService {
     });
 
     return updated;
+  }
+
+  private omitLegacyMenuItemFields(values?: object): object | undefined {
+    if (!values) {
+      return values;
+    }
+
+    const sanitized = { ...(values as Record<string, unknown>) };
+    delete sanitized.menuId;
+    delete sanitized.menu_id;
+    delete sanitized.displayOrder;
+    delete sanitized.display_order;
+    return sanitized;
   }
 }

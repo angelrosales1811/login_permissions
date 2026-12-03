@@ -29,6 +29,7 @@ describe('MonitoringCatalogsService', () => {
         permissions: '6',
         menus: '7',
         menu_items: '8',
+        menu_item_associations: '12',
         role_menus: '9',
         user_roles: '10',
       },
@@ -42,8 +43,14 @@ describe('MonitoringCatalogsService', () => {
       users: 3,
       userRoles: 10,
       roleMenus: 9,
+      menuItems: 8,
+      menuItemAssociations: 12,
     });
     expect(query.mock.calls[0][0]).toContain('WITH app_role_edges');
+    expect(query.mock.calls[0][0]).toContain('menu_item_counts AS');
+    expect(query.mock.calls[0][0]).toContain('FROM public.menu_items');
+    expect(query.mock.calls[0][0]).toContain('menu_item_association_counts AS');
+    expect(query.mock.calls[0][0]).toContain('FROM public.menu_menu_items');
   });
 
   it('returns zero-valued orphan checks and paginates details without selecting email', async () => {
@@ -96,6 +103,7 @@ describe('MonitoringCatalogsService', () => {
       entityType: 'resource_iam_users',
       entityName: '/api/v1/users/:id',
       hits: 12,
+      lastAccess: '1 de diciembre de 2026 a las 06:00 horas',
     });
     expect(query.mock.calls[0][0]).toContain("NOT LIKE '%/monitoring/%'");
     expect(query.mock.calls[0][0]).toContain("LIKE '%/applications%'");
@@ -120,6 +128,7 @@ describe('MonitoringCatalogsService', () => {
     expect(result.items[0]).toMatchObject({
       entityType: 'roles',
       name: 'Auditor',
+      createdAt: '1 de diciembre de 2026 a las 06:00 horas',
       daysAgo: 1,
       active: true,
     });

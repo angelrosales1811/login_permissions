@@ -16,6 +16,7 @@ describe('MonitoringOverviewService', () => {
         permissions: count,
         menus: count,
         menu_items: count,
+        menu_item_associations: count,
         role_menus: count,
         user_roles: count,
       },
@@ -32,9 +33,10 @@ describe('MonitoringOverviewService', () => {
     );
 
     await expect(service.getDashboard()).resolves.toMatchObject({
-      generatedAt: '2026-12-01T12:00:00.000Z',
+      generatedAt: '1 de diciembre de 2026 a las 06:00 horas',
       applications: count,
       menuItems: count,
+      menuItemAssociations: count,
       roleMenus: count,
       userRoles: count,
       activeSessions: 1,
@@ -42,6 +44,7 @@ describe('MonitoringOverviewService', () => {
 
     expect(dataSource.query).toHaveBeenCalledTimes(1);
     expect(query.mock.calls[0][0]).toContain('SELECT');
+    expect(query.mock.calls[0][0]).toContain('FROM public.menu_menu_items');
     expect(sessionsService.getStats).toHaveBeenCalledTimes(1);
   });
 });

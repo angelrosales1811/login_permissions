@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SessionsService } from '../../sessions/sessions.service';
 import { MonitoringCountDto, MonitoringDashboardDto } from '../dto/monitoring-response.dto';
+import { formatMonitoringDate } from '../monitoring-date.util';
 
 interface CountRaw {
   total: number | string;
@@ -19,6 +20,7 @@ interface DashboardRaw {
   permissions: CountRaw;
   menus: CountRaw;
   menu_items: CountRaw;
+  menu_item_associations: CountRaw;
   role_menus: CountRaw;
   user_roles: CountRaw;
 }
@@ -79,6 +81,11 @@ export class MonitoringOverviewService {
           'total', COUNT(*)::int,
           'active', COUNT(*) FILTER (WHERE active IS TRUE)::int,
           'inactive', COUNT(*) FILTER (WHERE active IS NOT TRUE)::int
+        ) FROM public.menu_menu_items) AS menu_item_associations,
+        (SELECT jsonb_build_object(
+          'total', COUNT(*)::int,
+          'active', COUNT(*) FILTER (WHERE active IS TRUE)::int,
+          'inactive', COUNT(*) FILTER (WHERE active IS NOT TRUE)::int
         ) FROM public.role_menus) AS role_menus,
         (SELECT jsonb_build_object(
           'total', COUNT(*)::int,
@@ -91,7 +98,7 @@ export class MonitoringOverviewService {
     const [row] = rows;
 
     return {
-      generatedAt: this.toIso(row.generated_at),
+      generatedAt: formatMonitoringDate(row.generated_at),
       applications: this.toCount(row.applications),
       roles: this.toCount(row.roles),
       users: this.toCount(row.users),
@@ -100,6 +107,7 @@ export class MonitoringOverviewService {
       permissions: this.toCount(row.permissions),
       menus: this.toCount(row.menus),
       menuItems: this.toCount(row.menu_items),
+      menuItemAssociations: this.toCount(row.menu_item_associations),
       roleMenus: this.toCount(row.role_menus),
       userRoles: this.toCount(row.user_roles),
       activeSessions: sessionStats.active,
@@ -112,9 +120,5 @@ export class MonitoringOverviewService {
       active: Number(raw.active),
       inactive: Number(raw.inactive),
     };
-  }
-
-  private toIso(value: Date | string): string {
-    return new Date(value).toISOString();
   }
 }

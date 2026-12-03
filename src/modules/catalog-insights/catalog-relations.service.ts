@@ -152,7 +152,12 @@ export class CatalogRelationsService {
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
       FROM public.role_menus rmenu
-      JOIN public.menu_items mi ON mi.menu_id = rmenu.menu_id${a('mi', includeInactive)}
+      JOIN public.menu_menu_items item_link
+        ON item_link.menu_id = rmenu.menu_id
+        AND item_link.application_id = rmenu.application_id${a('item_link', includeInactive)}
+      JOIN public.menu_items mi
+        ON mi.id = item_link.menu_item_id
+        AND mi.application_id = item_link.application_id${a('mi', includeInactive)}
       WHERE rmenu.role_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
@@ -196,8 +201,13 @@ export class CatalogRelationsService {
       WHERE rm.module_id = $1${a('rm', includeInactive)}
       UNION
       SELECT 'related_menus', menu.id::text, menu.external_name, menu.active, NULL::text, NULL::text
-      FROM public.menu_items mi
-      JOIN public.menus menu ON menu.id = mi.menu_id${a('menu', includeInactive)}
+      FROM public.menu_menu_items item_link
+      JOIN public.menu_items mi
+        ON mi.id = item_link.menu_item_id
+        AND mi.application_id = item_link.application_id${a('mi', includeInactive)}
+      JOIN public.menus menu
+        ON menu.id = item_link.menu_id
+        AND menu.application_id = item_link.application_id${a('menu', includeInactive)}
       WHERE mi.module_id = $1${a('mi', includeInactive)}
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
@@ -253,7 +263,12 @@ export class CatalogRelationsService {
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
       FROM public.role_permissions rp
       JOIN public.role_menus rmenu ON rmenu.role_id = rp.role_id${a('rmenu', includeInactive)}
-      JOIN public.menu_items mi ON mi.menu_id = rmenu.menu_id${a('mi', includeInactive)}
+      JOIN public.menu_menu_items item_link
+        ON item_link.menu_id = rmenu.menu_id
+        AND item_link.application_id = rmenu.application_id${a('item_link', includeInactive)}
+      JOIN public.menu_items mi
+        ON mi.id = item_link.menu_item_id
+        AND mi.application_id = item_link.application_id${a('mi', includeInactive)}
       WHERE rp.resource_id = $1${a('rp', includeInactive)}
       UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
@@ -322,9 +337,12 @@ export class CatalogRelationsService {
       WHERE menu.id = $1${a('menu', includeInactive)}
       UNION
       SELECT 'related_modules', m.id::text, m.external_name, m.active, NULL::text, NULL::text
-      FROM public.menu_items mi
+      FROM public.menu_menu_items item_link
+      JOIN public.menu_items mi
+        ON mi.id = item_link.menu_item_id
+        AND mi.application_id = item_link.application_id${a('mi', includeInactive)}
       JOIN public.modules m ON m.id = mi.module_id${a('m', includeInactive)}
-      WHERE mi.menu_id = $1${a('mi', includeInactive)}
+      WHERE item_link.menu_id = $1${a('item_link', includeInactive)}
       UNION
       SELECT 'related_roles', r.id::text, r.external_name, r.active, NULL::text, NULL::text
       FROM public.role_menus rmenu
@@ -345,8 +363,11 @@ export class CatalogRelationsService {
       WHERE rmenu.menu_id = $1${a('rmenu', includeInactive)}
       UNION
       SELECT 'related_menu_items', mi.id::text, mi.external_name, mi.active, NULL::text, NULL::text
-      FROM public.menu_items mi
-      WHERE mi.menu_id = $1${a('mi', includeInactive)}
+      FROM public.menu_menu_items item_link
+      JOIN public.menu_items mi
+        ON mi.id = item_link.menu_item_id
+        AND mi.application_id = item_link.application_id${a('mi', includeInactive)}
+      WHERE item_link.menu_id = $1${a('item_link', includeInactive)}
       UNION
       SELECT 'related_users', u.id::text, COALESCE(NULLIF(u.full_name, ''), u.email), u.active, u.email, NULL::text
       FROM public.user_profiles u

@@ -35,7 +35,7 @@ describe('MonitoringUsersService', () => {
           userId: 'user-1',
           email: 'active@example.test',
           sessions: 2,
-          lastAccess: '2026-12-01T12:00:00.000Z',
+          lastAccess: '1 de diciembre de 2026 a las 06:00 horas',
         },
       ],
     });

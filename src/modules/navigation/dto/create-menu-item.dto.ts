@@ -1,43 +1,34 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CreateMenuItemDto {
-  @ApiProperty()
+  @ApiProperty({ example: 'f5015b9e-41d3-4e06-b900-4d1183eb6ba5' })
   @IsUUID()
-  menu_id: string;
+  module_id!: string;
 
-  @ApiProperty()
-  @IsUUID()
-  module_id: string;
-
-  @ApiProperty()
+  @ApiProperty({ example: 'menu_item_portfolio_e_home', maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
-  internal_name: string;
+  internal_name!: string;
 
-  @ApiProperty()
+  @ApiProperty({ example: 'Inicio', maxLength: 150 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
-  external_name: string;
+  external_name!: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ example: '/' })
   @IsString()
   @IsOptional()
   route?: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({ example: 'home' })
   @IsString()
   @IsOptional()
   icon?: string;
 
-  @ApiProperty()
-  @IsInt()
-  @Min(0)
-  display_order: number;
-
-  @ApiProperty()
+  @ApiProperty({ example: '4dedef44-9b8f-488d-8c10-f6c296d9025b' })
   @IsUUID()
-  application_id: string;
+  application_id!: string;
 }
