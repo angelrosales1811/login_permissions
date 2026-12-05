@@ -21,6 +21,12 @@ import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from './entities/user-profile.entity';
 import { SessionsModule } from '../sessions/sessions.module';
 import { TreeSnapshotService } from './tree-snapshot.service';
+import { CompactTreeBuilder } from './services/builders/compact-tree.builder';
+import { ExtendedTreeBuilder } from './services/builders/extended-tree.builder';
+import { SimplifiedTreeBuilder } from './services/builders/simplified-tree.builder';
+import { SystemTreeTxtExporterService } from './services/system-tree-txt-exporter.service';
+import { AsciiTreeRendererService } from './services/ascii-tree-renderer.service';
+import { TreeNodeMapper } from './services/tree-node.mapper';
 
 @Module({
   imports: [
@@ -42,7 +48,18 @@ import { TreeSnapshotService } from './tree-snapshot.service';
     SessionsModule,
   ],
   controllers: [UsersController],
-  providers: [UsersService, TreeSnapshotService, JwtAuthGuard, PermissionsGuard],
+  providers: [
+    UsersService,
+    TreeSnapshotService,
+    SystemTreeTxtExporterService,
+    ExtendedTreeBuilder,
+    SimplifiedTreeBuilder,
+    CompactTreeBuilder,
+    AsciiTreeRendererService,
+    TreeNodeMapper,
+    JwtAuthGuard,
+    PermissionsGuard,
+  ],
   exports: [UsersService],
 })
 export class UsersModule {}

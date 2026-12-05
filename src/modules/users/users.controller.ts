@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  BadRequestException,
   HttpCode,
   HttpStatus,
   NotImplementedException,
@@ -11,6 +12,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -22,6 +24,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -44,6 +47,12 @@ import { RelationshipImpactResponseDto } from '../../common/dto/relationship-imp
 import { NavigationService } from '../navigation/navigation.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from './users.service';
+import {
+  isTreeExportMode,
+  TREE_EXPORT_MODES,
+  TreeExportMode,
+} from './types/system-tree-export.types';
+import { SystemTreeTxtExporterService } from './services/system-tree-txt-exporter.service';
 
 @ApiTags('Users')
 @ApiBearerAuth('JWT-auth')
@@ -54,7 +63,8 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly navigationService: NavigationService,
     private readonly sessionsService: SessionsService,
-    private readonly authService: AuthService
+    private readonly authService: AuthService,
+    private readonly systemTreeTxtExporter: SystemTreeTxtExporterService
   ) {}
 
   @Post()
@@ -467,6 +477,36 @@ export class UsersController {
   @Permissions('app_aim', 'resource_iam_users', '444')
   getSystemTree(@Param('id') id: string) {
     return this.usersService.getSystemTree(id);
+  }
+
+  @Get(':id/system-tree/export/txt/:mode')
+  @ApiOperation({
+    summary: 'Exportar el árbol del sistema del usuario como TXT',
+    description: 'El archivo se genera a partir del árbol existente, sin consultas adicionales.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID del usuario' })
+  @ApiParam({ name: 'mode', enum: TREE_EXPORT_MODES, description: 'Formato del archivo TXT' })
+  @ApiProduces('text/plain')
+  @ApiOkResponse({ description: 'Archivo TXT generado correctamente', type: String })
+  @ApiBadRequestResponse({ description: 'Modo inválido o árbol sin datos para exportar' })
+  @ApiNotFoundResponse({ description: 'Usuario no encontrado' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  async exportSystemTreeTxt(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('mode') modeParam: string
+  ): Promise<StreamableFile> {
+    if (!isTreeExportMode(modeParam)) {
+      throw new BadRequestException(`Modo de exportación inválido: ${modeParam}`);
+    }
+
+    const mode: TreeExportMode = modeParam;
+    const systemTree = await this.usersService.getSystemTree(id);
+    const buffer = await this.systemTreeTxtExporter.export(systemTree, mode);
+
+    return new StreamableFile(buffer, {
+      type: 'text/plain',
+      disposition: `attachment; filename=system-tree-${mode}.txt`,
+    });
   }
 
   @Post(':id/roles')
