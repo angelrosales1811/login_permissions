@@ -5,14 +5,16 @@
 Exportar el árbol existente de un usuario en modos extendido, simplificado y
 compacto, conservando las relaciones padre-hijo de `getSystemTree(userId)`.
 
-La causa raíz era que el modo extendido recorría recursivamente los nodos,
-mientras que los builders simplificado y compacto los aplanaban mediante un
-recorrido de profundidad y devolvían una secuencia de etiquetas sin conectores.
-La refactorización usa un único renderer ASCII recursivo para los tres modos;
-solo cambia el texto de cada nodo.
+Los tres modos comparten el mismo renderer recursivo y conservan la jerarquía.
+La incidencia corregida era que el modo compacto mostraba solo los nombres,
+ocultando los tipos de entidades y haciendo ambiguas las ramas de navegación.
+El compacto ahora conserva etiquetas breves de tipo y los nombres originales.
 
-No se modificó la respuesta de `getSystemTree()`, ni se agregaron consultas o
-repositorios.
+La exportación no agrega consultas ni repositorios. El DTO de menú incluye ahora
+`applicationId`, obtenido del menú ya cargado, y `getSystemTree()` agrupa cada
+menú bajo su aplicación propietaria en vez de copiar todos los menús bajo cada
+aplicación. Los snapshots previos sin ese campo se reconstruyen al no superar la
+validación del payload.
 
 ## 2. Arquitectura y flujo
 
@@ -80,11 +82,15 @@ El nodo raíz no lleva conector. En los modos simplificado y compacto se present
 como el nombre completo del usuario; en extendido conserva la etiqueta `USER` y
 sus campos. El resto de nodos se etiqueta así:
 
-| Modo         | Etiqueta                                                      |
-| ------------ | ------------------------------------------------------------- |
+| Modo         | Etiqueta |
+| ------------ | --- |
 | Extendido    | Tipo y líneas `ID`, `INTERNAL_NAME`, `EXTERNAL_NAME`, `TYPE`. |
-| Simplificado | `[ENTITY_TYPE] external_name`.                                |
-| Compacto     | `external_name`.                                              |
+| Simplificado | `[ENTITY_TYPE] external_name`, salvo que `USER` solo muestra el nombre. |
+| Compacto     | Prefijo breve de tipo y nombre externo: `USER`, `APP`, `ROLE`, `MOD`, `RES`, `PERM`, `MENU`, `ITEM`. |
+
+En compacto, `APP=APPLICATION`, `MOD=MODULE`, `RES=RESOURCE`,
+`PERM=PERMISSION` e `ITEM=MENU_ITEM`. Los prefijos hacen distinguibles todos
+los nodos, incluso cuando varios tipos comparten el mismo nombre.
 
 No se separan con líneas en blanco los conectores: mantenerlos contiguos permite
 seguir visualmente la rama sin interrupciones.
@@ -226,44 +232,45 @@ Carlos Eduardo Ramirez Torres
 ### `system-tree-compacto.txt`
 
 ```text
-Carlos Eduardo Ramirez Torres
-└── Portafolio Escolar
-    ├── Suscriptor
-    ├── Proyectos
-    │   └── Proyectos
-    │       └── Acceso Invitado
-    ├── Acerca de mí
-    │   └── Sobre mí
-    │       └── Acceso Invitado
-    ├── Inicio
-    │   └── Inicio
-    │       └── Acceso Invitado
-    └── Portafolio
-        ├── Inicio
-        ├── Sobre Mi
-        └── Proyectos
+USER: Carlos Eduardo Ramirez Torres
+└── APP: Portafolio Escolar
+    ├── ROLE: Suscriptor
+    ├── MOD: Proyectos
+    │   └── RES: Proyectos
+    │       └── PERM: Acceso Invitado
+    ├── MOD: Acerca de mí
+    │   └── RES: Sobre mí
+    │       └── PERM: Acceso Invitado
+    ├── MOD: Inicio
+    │   └── RES: Inicio
+    │       └── PERM: Acceso Invitado
+    └── MENU: Portafolio
+        ├── ITEM: Inicio
+        ├── ITEM: Sobre Mi
+        └── ITEM: Proyectos
 ```
 
 ## 6. Pruebas y validación
 
-Las pruebas unitarias verifican ramas en los tres modos, relaciones
-aplicación/rol, módulo/recurso/permiso y menú/item, conectores de hijos intermedios
-y último hijo, conteos, modo inválido y árbol vacío. La integración HTTP verifica
-descarga, contenido, headers, usuario inexistente, modo inválido y una sola
-obtención del árbol.
+Las pruebas unitarias verifican los ocho tipos compactos, relaciones
+aplicación/rol, módulo/recurso/permiso y menú/item, menús agrupados por
+aplicación, permisos compartidos por recursos, conectores, conteos, modo inválido
+y árbol vacío. La integración HTTP verifica descarga, etiquetas y ramas de
+navegación, headers, usuario inexistente, modo inválido y una sola obtención del
+árbol.
 
 Pruebas dirigidas:
 
 ```text
 npm test -- --runInBand --runTestsByPath src/modules/users/services/system-tree-txt-exporter.service.spec.ts src/modules/users/system-tree-export.integration.spec.ts
+npm test -- --runInBand --runTestsByPath src/modules/users/users.service.spec.ts src/modules/navigation/navigation.service.spec.ts
 npm run build
 npx eslint <archivos TypeScript modificados>
 ```
 
-Validación ejecutada: 3 suites y 21 pruebas aprobadas; build TypeScript y ESLint
-de los archivos TypeScript modificados aprobados. Cobertura dirigida: 97.63%
-statements, 91.48% branches, 100% funciones y 97.39% líneas; el renderer ASCII y
-los tres builders obtuvieron 100% en todas las métricas.
+La auditoría y su decisión arquitectónica están documentadas en
+[`incidents/system-tree-compact-menu-context-loss.md`](./incidents/system-tree-compact-menu-context-loss.md)
+y [`architecture/system-tree-export-architecture.md`](./architecture/system-tree-export-architecture.md).
 
 ## 7. Mermaid y FASE 0.7
 

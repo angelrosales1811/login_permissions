@@ -59,6 +59,9 @@ import { UpdateRoleModuleStatusDto } from './dto/update-role-module-status.dto';
 import { UpdateRoleMenuStatusDto } from './dto/update-role-menu-status.dto';
 import { UpdateRolePermissionStatusDto } from './dto/update-role-permission-status.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { RoleFilterDto } from './dto/role-filter.dto';
+import { RoleResponseDto } from './dto/role-response.dto';
+import { RoleListDto } from './dto/role-response.dto';
 import { UpdateRoleMenusDto } from './dto/update-role-menus.dto';
 import { RolesService } from './roles.service';
 
@@ -91,10 +94,7 @@ export class RolesController {
       IAM / ROLES / 755
       `,
   })
-  @ApiResponse({
-    status: 201,
-    description: 'Rol creado correctamente',
-  })
+  @ApiCreatedResponse({ description: 'Rol creado correctamente', type: RoleResponseDto })
   @ApiResponse({
     status: 409,
     description: 'El rol ya existe',
@@ -132,6 +132,13 @@ export class RolesController {
   @ApiResponse({
     status: 200,
     description: 'Listado de roles',
+    type: RoleResponseDto,
+    isArray: true,
+  })
+  @ApiQuery({
+    name: 'applicationId',
+    required: false,
+    format: 'uuid',
   })
   @ApiQuery({
     name: 'active',
@@ -143,10 +150,15 @@ export class RolesController {
     required: false,
     example: true,
   })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    example: 'administrador',
+  })
   findAll(
     @Query()
-    query: CatalogFilterDto
-  ) {
+    query: RoleFilterDto
+  ): Promise<RoleListDto> {
     return this.rolesService.findAll(query);
   }
 
@@ -171,9 +183,16 @@ export class RolesController {
     status: 200,
     description: 'Matriz RBAC obtenida correctamente',
   })
+  @ApiQuery({
+    name: 'applicationId',
+    required: false,
+    format: 'uuid',
+  })
   @Permissions('app_aim', 'resource_iam_roles', '444')
-  permissionMatrix() {
-    return this.rolesService.getPermissionMatrix();
+  permissionMatrix(
+    @Query('applicationId', new ParseUUIDPipe({ optional: true })) applicationId?: string
+  ) {
+    return this.rolesService.getPermissionMatrix(applicationId);
   }
 
   @Get(':id/permission-matrix')
@@ -185,7 +204,7 @@ export class RolesController {
     description: 'UUID del rol',
   })
   @Permissions('app_aim', 'resource_iam_roles', '444')
-  getRolePermissionMatrix(@Param('id') id: string) {
+  getRolePermissionMatrix(@Param('id', ParseUUIDPipe) id: string) {
     return this.rolesService.getRolePermissionMatrix(id);
   }
 
@@ -198,19 +217,28 @@ export class RolesController {
     description: 'UUID del rol',
     format: 'uuid',
   })
-  @ApiBody({ type: AssignRolePermissionDto })
   @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
-  @ApiResponse({
-    status: 200,
-    description: 'Rol encontrado',
-  })
+  @ApiOkResponse({ description: 'Rol encontrado', type: RoleResponseDto })
   @ApiResponse({
     status: 404,
     description: 'Rol no encontrado',
   })
   @Permissions('app_aim', 'resource_iam_roles', '444')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.rolesService.findOne(id);
+  }
+
+  @Put(':id')
+  @ApiOperation({
+    summary: 'Reemplazar datos del rol',
+    description:
+      'Actualiza los datos editables del rol. applicationId es inmutable; se conserva por compatibilidad el DTO parcial usado por PATCH.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiOkResponse({ description: 'Rol actualizado correctamente', type: RoleResponseDto })
+  @Permissions('app_aim', 'resource_iam_roles', '644')
+  replace(@Param('id', ParseUUIDPipe) id: string, @Body() updateRoleDto: UpdateRoleDto) {
+    return this.rolesService.update(id, updateRoleDto);
   }
 
   @Patch(':id')
@@ -234,7 +262,7 @@ export class RolesController {
     description: 'Rol actualizado correctamente',
   })
   @Permissions('app_aim', 'resource_iam_roles', '644')
-  update(@Param('id') id: string, @Body() updateRoleDto: UpdateRoleDto) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() updateRoleDto: UpdateRoleDto) {
     return this.rolesService.update(id, updateRoleDto);
   }
 
@@ -278,7 +306,7 @@ export class RolesController {
     description: 'Estado actualizado correctamente',
   })
   @Permissions('app_aim', 'resource_iam_roles', '777')
-  updateStatus(@Param('id') id: string, @Body() dto: UpdateRoleStatusDto) {
+  updateStatus(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateRoleStatusDto) {
     return this.rolesService.updateStatus(id, dto.active);
   }
 
@@ -322,7 +350,10 @@ export class RolesController {
     name: 'includeInactive',
     required: false,
   })
-  getRolePermissions(@Param('id') id: string, @Query() query: CatalogFilterDto) {
+  getRolePermissions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: CatalogFilterDto
+  ) {
     return this.rolesService.getRolePermissions(id, query);
   }
 
@@ -542,7 +573,7 @@ export class RolesController {
     name: 'includeInactive',
     required: false,
   })
-  getRoleModules(@Param('id') id: string, @Query() query: CatalogFilterDto) {
+  getRoleModules(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleModules(id, query);
   }
 

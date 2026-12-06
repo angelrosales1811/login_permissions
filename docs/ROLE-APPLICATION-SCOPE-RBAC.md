@@ -1,0 +1,126 @@
+# Role ownership by Application
+
+## Modelo ER
+
+```mermaid
+erDiagram
+    APPLICATIONS ||--o{ ROLES : owns
+    APPLICATIONS ||--o{ MODULES : owns
+    APPLICATIONS ||--o{ RESOURCES : owns
+    APPLICATIONS ||--o{ MENUS : owns
+    USERS ||--o{ USER_ROLES : assigned
+    ROLES ||--o{ USER_ROLES : receives
+    ROLES ||--o{ ROLE_MODULES : contains
+    MODULES ||--o{ ROLE_MODULES : grants
+    ROLES ||--o{ ROLE_PERMISSIONS : contains
+    RESOURCES ||--o{ ROLE_PERMISSIONS : scopes
+    PERMISSIONS ||--o{ ROLE_PERMISSIONS : grants
+    ROLES ||--o{ ROLE_MENUS : contains
+    MENUS ||--o{ ROLE_MENUS : exposes
+
+    APPLICATIONS {
+        uuid id PK
+        boolean active
+    }
+    ROLES {
+        uuid id PK
+        uuid application_id FK
+        varchar internal_name
+        varchar external_name
+        boolean active
+    }
+    ROLE_MODULES {
+        uuid role_id FK
+        uuid module_id FK
+        uuid application_id FK
+        boolean active
+    }
+    ROLE_PERMISSIONS {
+        uuid role_id FK
+        uuid resource_id FK
+        uuid permission_id FK
+        uuid application_id FK
+        boolean active
+    }
+    ROLE_MENUS {
+        uuid role_id FK
+        uuid menu_id FK
+        uuid application_id FK
+        boolean active
+    }
+```
+
+`Role.application_id` is required and immutable after creation. Every role-module, role-permission and role-menu association must carry the same application as its role and target module/resource/menu. `Permission` itself has no `application_id`; the resource owns that scope. The service validates these rules for useful API errors, while database triggers enforce them for direct SQL writes.
+
+## Diagrama RBAC
+
+```mermaid
+flowchart TD
+    A[Application] --> R[Role]
+    A --> M[Module]
+    M --> RS[Resource]
+    RS --> P[Permission]
+    R -->|same application_id| RM[RoleModule]
+    M --> RM
+    R -->|same application_id| RP[RolePermission]
+    RS --> RP
+    P --> RP
+    R -->|same application_id| RME[RoleMenu]
+    MN[Menu] --> RME
+    U[User] --> UR[UserRole]
+    R --> UR
+    UR --> PC[Permission cache]
+    RP --> PC
+    PC --> PG[PermissionsGuard]
+```
+
+## Flujo de creación de roles
+
+1. El cliente selecciona una aplicación activa y consulta `GET /roles?applicationId=<uuid>`.
+2. `POST /roles` exige `applicationId` UUID y la aplicación existente/activa.
+3. La unicidad de `internal_name` y `external_name` se valida por aplicación, ignorando diferencias de mayúsculas; índices únicos repiten la garantía en PostgreSQL.
+4. Se crea el rol activo. La aplicación propietaria no se puede cambiar mediante PUT/PATCH.
+5. Las asignaciones de módulos, permisos y menús se aceptan solo si el elemento relacionado pertenece a la misma aplicación.
+6. La aplicación no se puede desactivar mientras contenga roles activos; desactivar primero los roles.
+
+## Flujo de autorización
+
+1. JWT identifica usuario y permisos efectivos.
+2. `PermissionsGuard` resuelve los permisos usando la aplicación/recurso/código declarados por endpoint.
+3. La caché RBAC se reconstruye solo con roles activos y enlaces donde `role.application_id = role_permissions.application_id`.
+4. Al desactivar/reactivar un rol, se reconstruye la caché de usuarios asignados.
+
+Los valores `roles: string[]` de JWT y el antiguo `RolesGuard` comparan nombres globales y no expresan aplicación. No se encontraron rutas actuales con `@Roles(...)`; la autorización de endpoints existente utiliza `PermissionsGuard`. No usar roles por nombre como autorización multiaplicación nueva; cualquier futura adopción del guard debe incorporar identidad/scope de aplicación.
+
+## Contratos HTTP
+
+| Operación | Contrato |
+|---|---|
+| `POST /roles` | `applicationId` requerido; devuelve el rol con `applicationId`. |
+| `GET /roles` | Opcionales `applicationId`, `active`, `includeInactive`, `search`; activos por defecto. Conserva respuesta como array. |
+| `GET /users/:id/roles` | Acepta `applicationId` para filtrar asignaciones del usuario por la aplicación propietaria del rol. |
+| `GET /roles/:id` | Acepta UUID y devuelve `applicationId`. |
+| `PUT /roles/:id` | Alias de actualización compatible con DTO parcial; la aplicación propietaria no se puede cambiar. |
+| `PATCH /roles/:id` | Conserva contrato existente; la aplicación propietaria no se puede cambiar. |
+| `PATCH /roles/:id/status` | Soft delete/re-activación. No hay `DELETE` físico. |
+| `GET /roles/permission-matrix?applicationId=...` | Filtro de aplicación opcional para la matriz consolidada. |
+
+## Matriz de dependencias impactadas
+
+| Área | Regla o cambio |
+|---|---|
+| Application / Role | FK restrictiva, ManyToOne unidireccional, aplicación activa al crear/reactivar y guard al desactivar Application. |
+| Role DTO / API | UUID obligatorio al crear; filtro `applicationId`, `active` y `search`; respuesta añade `applicationId`; PUT y PATCH. |
+| RoleModules / Module | Rechazo de módulo de otra aplicación y sincronización de `application_id` en reactivación/reemplazo. |
+| RolePermissions / Resource / Permission | Rechazo de recurso de otra aplicación; permiso activo y existente; aplicación heredada del rol en SQL. |
+| RoleMenus / Menu | Rechazo de menú de otra aplicación; `application_id` heredado del rol en SQL. |
+| UserRoles / usuarios | Solo roles activos asignables; árbol de acceso agrupa roles bajo su aplicación propietaria. |
+| Cache RBAC / PermissionTree | Caché filtra roles activos y aplicación consistente; invalidación existente sigue disparándose por cambios de relaciones/roles. |
+| Auth / Guards / Decorators | `guest` se busca dentro de la aplicación IAM; `PermissionsGuard` conserva aislamiento; `RolesGuard` heredado no es app-scoped. |
+| SQL / migración | Preflight de asociaciones; mapeo manual para roles sin asociaciones; abortar ante propiedad ambigua o duplicados normalizados; triggers y FK. |
+| Pruebas | Unitarias de creación/validación/duplicados/asignaciones y script SQL transaccional para reglas en base de datos. |
+| Documentación | Este diagrama y `IMPACTO-TECNICO-ROLE-APPLICATION-ID.md` describen modelo, riesgo, despliegue y rollback. |
+
+## Ejecución y recuperación de migración
+
+Revisar el preflight sobre una copia de la base destino antes de desplegar. La migración no selecciona una aplicación arbitraria: si un rol carece de módulos, recursos o menús, agregar su UUID/application UUID aprobados al bloque de mapeo temporal de la migración. Deben corregirse asociaciones cruzadas antes de reintentar. No eliminar `application_id` durante rollback; restaurar primero versión de aplicación y constraints según el plan del documento de impacto.

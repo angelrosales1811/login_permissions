@@ -147,6 +147,7 @@ export class NavigationService {
       .filter((menu) => activeMenuIds.has(menu.id))
       .map((menu) => ({
         id: menu.id,
+        applicationId: menu.applicationId,
         name: menu.externalName,
         icon: menu.icon,
         items: menuItemLinks

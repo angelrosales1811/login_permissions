@@ -43,6 +43,10 @@ eliminan ni se vuelven a crear para cambiar su vigencia; se actualiza
 
 `DELETE` no forma parte de la API pública. La eliminación física de entidades incluidas en este alcance solo podrá realizarse mediante procesos administrativos excepcionales, controlados y fuera de la API pública. Esos procesos deben contar con autorización, justificación documentada y evidencia auditable; no constituyen una operación ordinaria de gestión.
 
+Como excepción más restrictiva para `Roles`, no se permite eliminación física
+ni siquiera como operación ordinaria de base de datos. El rol se desactiva con
+`active = false`; la base de datos rechaza `DELETE` directo.
+
 Menus, MenuItems y MenuPermissions siguen la misma política que Applications, Roles, Modules, Resources, Permissions y Users, así como las demás entidades enumeradas en este ADR.
 
 ## Justificación

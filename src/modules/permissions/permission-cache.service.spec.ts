@@ -4,6 +4,7 @@ import { PermissionCache } from './entities/permission-cache.entity';
 import { Permission } from './entities/permission.entity';
 import { PermissionCacheService } from './permission-cache.service';
 import { RolePermission } from '../roles/entities/role-permission.entity';
+import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from '../users/entities/user-profile.entity';
 
@@ -103,7 +104,13 @@ describe('PermissionCacheService', () => {
     expect(managerMocks.query).toHaveBeenCalledWith('SELECT pg_advisory_xact_lock(hashtext($1))', [
       'user-1',
     ]);
-    expect(queryBuilder.innerJoin).toHaveBeenCalledTimes(2);
+    expect(queryBuilder.innerJoin).toHaveBeenCalledTimes(3);
+    expect(queryBuilder.innerJoin).toHaveBeenCalledWith(
+      Role,
+      'role',
+      'role.id = ur.role_id'
+    );
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith('role.application_id = rp.application_id');
     expect(queryBuilder.getRawMany).toHaveBeenCalledTimes(1);
   });
 

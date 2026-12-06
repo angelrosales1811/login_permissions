@@ -137,6 +137,7 @@ describe('NavigationService RoleMenus', () => {
       menus: [
         {
           id: 'menu-id',
+          applicationId: 'app-id',
           name: 'Home',
           items: [{ id: 'active-item', name: 'Dashboard' }],
         },

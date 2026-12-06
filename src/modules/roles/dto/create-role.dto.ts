@@ -1,7 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CreateRoleDto {
+  @ApiProperty({
+    description: 'UUID de la aplicación propietaria del rol.',
+    format: 'uuid',
+    example: '30aa6643-de90-4dee-845c-687a31dc781f',
+  })
+  @IsUUID()
+  applicationId!: string;
+
   @ApiProperty({
     example: 'IAM_ADMIN',
     description:

@@ -377,9 +377,11 @@ export class AuthService {
   }
 
   private async assignGuestRoleIfNeeded(userId: string): Promise<boolean> {
+    const applicationId = await this.getIamApplicationId();
     const guestRole = await this.roleRepository.findOne({
       where: {
         internal_name: 'guest',
+        applicationId,
         active: true,
       },
     });
@@ -405,8 +407,6 @@ export class AuthService {
       role_id: guestRole.id,
       active: true,
     });
-
-    const applicationId = await this.getIamApplicationId();
 
     await this.auditLogService.record({
       userId,

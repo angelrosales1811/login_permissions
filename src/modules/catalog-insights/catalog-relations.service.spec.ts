@@ -66,6 +66,24 @@ describe('CatalogRelationsService', () => {
     expect(query.mock.calls[1][0]).not.toContain('.active = TRUE');
   });
 
+  it('includes a role owning an application even when it has no child assignments', async () => {
+    query.mockResolvedValueOnce([{ id: 'app-1', label: 'Application', active: true }]);
+    query.mockResolvedValueOnce([]);
+
+    await service.getApplicationRelations('app-1');
+
+    expect(query.mock.calls[1][0]).toContain('r.application_id = $1');
+  });
+
+  it('reports the owning application for a role without associations', async () => {
+    query.mockResolvedValueOnce([{ id: 'role-1', label: 'Administrator', active: true }]);
+    query.mockResolvedValueOnce([]);
+
+    await service.getRoleRelations('role-1');
+
+    expect(query.mock.calls[1][0]).toContain('role.application_id = app.id');
+  });
+
   it('returns distinct role users and reports the total', async () => {
     query
       .mockResolvedValueOnce([{ id: 'role-1', label: 'Administrator', active: true }])

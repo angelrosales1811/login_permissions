@@ -68,6 +68,8 @@ export class CatalogRelationsService {
         r.active, NULL::text AS email, NULL::text AS username
       FROM public.roles r
       WHERE (
+        r.application_id = $1
+        OR
         EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = r.id AND rp.application_id = $1${a('rp', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
@@ -103,6 +105,8 @@ export class CatalogRelationsService {
         JOIN public.roles r ON r.id = ur.role_id${a('r', includeInactive)}
         WHERE ur.user_id = u.id${a('ur', includeInactive)}
           AND (
+            r.application_id = $1
+            OR
             EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
             OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = r.id AND rp.application_id = $1${a('rp', includeInactive)})
             OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = r.id AND rm.application_id = $1${a('rm', includeInactive)})
@@ -124,6 +128,13 @@ export class CatalogRelationsService {
         app.active, NULL::text AS email, NULL::text AS username
       FROM public.applications app
       WHERE (
+        EXISTS (
+          SELECT 1
+          FROM public.roles role
+          WHERE role.id = $1
+            AND role.application_id = app.id
+        )
+        OR
         EXISTS (SELECT 1 FROM public.role_modules rm WHERE rm.role_id = $1 AND rm.application_id = app.id${a('rm', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_permissions rp WHERE rp.role_id = $1 AND rp.application_id = app.id${a('rp', includeInactive)})
         OR EXISTS (SELECT 1 FROM public.role_menus rm WHERE rm.role_id = $1 AND rm.application_id = app.id${a('rm', includeInactive)})

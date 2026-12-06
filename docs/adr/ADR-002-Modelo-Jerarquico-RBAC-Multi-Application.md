@@ -56,3 +56,14 @@ Por esta razón `ResourcesModule` no será registrado directamente en `AppModule
 ## Relación con GAP-002
 
 GAP-002 reporta como menos visible el registro indirecto de `ResourcesModule`. Este ADR confirma que el registro indirecto es una decisión consciente de diseño que refleja el dominio. No se requiere modificar `AppModule` ni cambiar el wiring existente.
+
+## Enmienda: propiedad multiaplicación de Roles (2026-12-05)
+
+Cada `Role` pertenece obligatoriamente a una única `Application`. Los enlaces
+`RoleModules`, `RolePermissions` y `RoleMenus` solo pueden vincular elementos de
+esa misma aplicación. `internal_name` y `external_name` son únicos por
+aplicación (sin distinguir mayúsculas), no globalmente.
+
+La relación TypeORM se modela desde `Role` hacia `Application`. No se añade una
+navegación inversa porque las entidades existentes no usan relaciones TypeORM
+decoradas.

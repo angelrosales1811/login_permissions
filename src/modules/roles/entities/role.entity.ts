@@ -1,4 +1,11 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import { Application } from '../../applications/entities/application.entity';
 
 @Entity({
   schema: 'public',
@@ -7,6 +14,23 @@ import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 export class Role {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
+
+  @Column({
+    name: 'application_id',
+    type: 'uuid',
+  })
+  applicationId!: string;
+
+  @ManyToOne(() => Application, {
+    nullable: false,
+    onDelete: 'RESTRICT',
+    onUpdate: 'RESTRICT',
+  })
+  @JoinColumn({
+    name: 'application_id',
+    referencedColumnName: 'id',
+  })
+  application!: Application;
 
   @Column()
   internal_name!: string;

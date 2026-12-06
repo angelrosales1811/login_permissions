@@ -1,7 +1,17 @@
-import { ApiProperty, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { IsOptional, IsUUID } from 'class-validator';
 import { CreateRoleDto } from './create-role.dto';
 
 export class UpdateRoleDto extends PartialType(CreateRoleDto) {
+  @ApiPropertyOptional({
+    description:
+      'Aplicación propietaria. Solo se acepta el mismo UUID actual; los roles no se trasladan entre aplicaciones.',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  applicationId?: string;
+
   @ApiProperty({
     required: false,
     example: 'IAM_ADMIN',

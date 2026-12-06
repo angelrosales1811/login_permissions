@@ -39,9 +39,9 @@ import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
 import { UpdateUserStatusDto } from './dto/update-user-status.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
-import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRoleStatusDto } from './dto/update-user-role-status.dto';
+import { UserRolesFilterDto } from './dto/user-roles-filter.dto';
 
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { NavigationService } from '../navigation/navigation.service';
@@ -323,6 +323,9 @@ export class UsersController {
 
     GET ?includeInactive=true
     Retorna activas e inactivas.
+
+    GET ?applicationId=<uuid>
+    Filtra roles por su aplicación propietaria.
     `,
   })
   @ApiParam({
@@ -366,7 +369,12 @@ export class UsersController {
     name: 'includeInactive',
     required: false,
   })
-  getUserRoles(@Param('id') id: string, @Query() query: CatalogFilterDto) {
+  @ApiQuery({
+    name: 'applicationId',
+    required: false,
+    format: 'uuid',
+  })
+  getUserRoles(@Param('id', ParseUUIDPipe) id: string, @Query() query: UserRolesFilterDto) {
     return this.usersService.getUserRoles(id, query);
   }
 
@@ -482,10 +490,16 @@ export class UsersController {
   @Get(':id/system-tree/export/txt/:mode')
   @ApiOperation({
     summary: 'Exportar el árbol del sistema del usuario como TXT',
-    description: 'El archivo se genera a partir del árbol existente, sin consultas adicionales.',
+    description:
+      'El archivo reutiliza el árbol existente sin consultas adicionales. En modo compacto cada nodo incluye una etiqueta breve de tipo para conservar el contexto semántico.',
   })
   @ApiParam({ name: 'id', format: 'uuid', description: 'UUID del usuario' })
-  @ApiParam({ name: 'mode', enum: TREE_EXPORT_MODES, description: 'Formato del archivo TXT' })
+  @ApiParam({
+    name: 'mode',
+    enum: TREE_EXPORT_MODES,
+    description:
+      'Formato del archivo TXT; compacto identifica los nodos con USER, APP, ROLE, MOD, RES, PERM, MENU e ITEM.',
+  })
   @ApiProduces('text/plain')
   @ApiOkResponse({ description: 'Archivo TXT generado correctamente', type: String })
   @ApiBadRequestResponse({ description: 'Modo inválido o árbol sin datos para exportar' })

@@ -18,11 +18,13 @@ import { UserRole } from './entities/user-role.entity';
 import { RoleMenu } from './entities/role-menu.entity';
 import { Menu } from '../navigation/entities/menu.entity';
 import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
+import { Application } from '../applications/entities/application.entity';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       Role,
+      Application,
       UserRole,
       RoleMenu,
       Menu,

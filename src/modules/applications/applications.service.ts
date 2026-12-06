@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -15,12 +20,15 @@ import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { Role } from '../roles/entities/role.entity';
 
 @Injectable()
 export class ApplicationsService {
   constructor(
     @InjectRepository(Application)
     private readonly applicationRepository: Repository<Application>,
+    @InjectRepository(Role)
+    private readonly roleRepository: Repository<Role>,
     private readonly auditContextService: AuditContextService,
     private readonly auditEntityService: AuditEntityService,
     private readonly auditLogService: AuditLogService
@@ -152,6 +160,17 @@ export class ApplicationsService {
   async updateStatus(id: string, active: boolean): Promise<Application> {
     const application = await this.findOne(id);
     const previousActive = application.active;
+
+    if (!active && previousActive) {
+      const activeRoles = await this.roleRepository.count({
+        where: { applicationId: id, active: true },
+      });
+      if (activeRoles > 0) {
+        throw new BadRequestException(
+          'No se puede desactivar una aplicación que tiene roles activos'
+        );
+      }
+    }
 
     const oldValues = {
       active: application.active,

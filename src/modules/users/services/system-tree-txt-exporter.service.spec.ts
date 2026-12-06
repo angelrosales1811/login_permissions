@@ -159,18 +159,33 @@ describe('SystemTreeTxtExporterService', () => {
     expect(output).toContain('└── [APPLICATION] Administración');
   });
 
-  it('renders compact labels without IDs, internal names, or entity types', async () => {
+  it('renders compact labels with short entity types and without metadata', async () => {
     const output = (await exporter.exportCompact(tree)).toString('utf8');
 
-    expect(output).toContain('Portafolio Escolar');
-    expect(output).toContain('Suscriptor');
-    expect(output).toContain('Inicio');
-    expect(output).toContain('Acceso Invitado');
+    expect(output).toContain('USER: Example User');
+    expect(output).toContain('APP: Portafolio Escolar');
+    expect(output).toContain('ROLE: Suscriptor');
+    expect(output).toContain('MOD: Inicio');
+    expect(output).toContain('RES: Inicio');
+    expect(output).toContain('PERM: Acceso Invitado');
+    expect(output).toContain('MENU: Navegación principal');
+    expect(output).toContain('ITEM: Inicio');
     expect(output).not.toContain('application-one');
     expect(output).not.toContain('INTERNAL_NAME');
     expect(output).not.toContain('[APPLICATION]');
-    expect(output).toContain('Example User\n├── Portafolio Escolar');
-    expect(output).toContain('└── Administración');
+    expect(output).toContain('USER: Example User\n├── APP: Portafolio Escolar');
+    expect(output).toContain('└── APP: Administración');
+  });
+
+  it('preserves every simplified label and branch in compact mode', async () => {
+    const simplified = (await exporter.exportSimplified(tree)).toString('utf8');
+    const compact = (await exporter.exportCompact(tree)).toString('utf8');
+    const simplifiedLines = simplified.split('\n').map((line) => line.replace(/\[[A-Z_]+\] /, ''));
+    const compactLines = compact
+      .split('\n')
+      .map((line) => line.replace(/\b(?:USER|APP|ROLE|MOD|RES|PERM|MENU|ITEM): /, ''));
+
+    expect(compactLines).toEqual(simplifiedLines);
   });
 
   it('preserves application, module, resource, permission, and menu hierarchy in simplified mode', async () => {
@@ -210,27 +225,88 @@ describe('SystemTreeTxtExporterService', () => {
     expect(output).toContain(
       [
         'Example User',
-        '└── Portafolio Escolar',
-        '    ├── Suscriptor',
-        '    ├── Editor',
-        '    ├── Inicio',
-        '    │   └── Inicio',
-        '    │       ├── Acceso Invitado',
-        '    │       └── Acceso Miembro',
-        '    ├── Perfil',
-        '    │   └── Perfil',
-        '    ├── Navegación principal',
-        '    │   ├── Inicio',
-        '    │   └── Mi perfil',
-        '    └── Navegación secundaria',
+        '└── APP: Portafolio Escolar',
+        '    ├── ROLE: Suscriptor',
+        '    ├── ROLE: Editor',
+        '    ├── MOD: Inicio',
+        '    │   └── RES: Inicio',
+        '    │       ├── PERM: Acceso Invitado',
+        '    │       └── PERM: Acceso Miembro',
+        '    ├── MOD: Perfil',
+        '    │   └── RES: Perfil',
+        '    ├── MENU: Navegación principal',
+        '    │   ├── ITEM: Inicio',
+        '    │   └── ITEM: Mi perfil',
+        '    └── MENU: Navegación secundaria',
       ].join('\n')
     );
+  });
+
+  it('renders one role and one menu item under their owning application', async () => {
+    const application = tree.applications[0];
+    const singleApplicationTree = {
+      ...tree,
+      applications: [
+        {
+          ...application,
+          roles: [application.roles[0]],
+          modules: [],
+          menus: [{ ...application.menus[0], items: [application.menus[0].items[0]] }],
+        },
+      ],
+    };
+
+    const output = (await exporter.exportCompact(singleApplicationTree)).toString('utf8');
+
+    expect(output).toContain(
+      [
+        'USER: Example User',
+        '└── APP: Portafolio Escolar',
+        '    ├── ROLE: Suscriptor',
+        '    └── MENU: Navegación principal',
+        '        └── ITEM: Inicio',
+      ].join('\n')
+    );
+  });
+
+  it('keeps a shared permission visible under each resource that references it', async () => {
+    const application = tree.applications[0];
+    const sharedPermission = application.modules[0].resources[0].permissions[0];
+    const singleApplicationTree = {
+      ...tree,
+      applications: [
+        {
+          ...application,
+          modules: [
+            ...application.modules,
+            {
+              id: 'module-three',
+              internalName: 'shared',
+              externalName: 'Compartido',
+              resources: [
+                {
+                  id: 'resource-three',
+                  internalName: 'shared-resource',
+                  externalName: 'Recurso compartido',
+                  permissions: [sharedPermission],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const output = (await exporter.exportCompact(singleApplicationTree)).toString('utf8');
+
+    expect(output.match(/PERM: Acceso Invitado/g)).toHaveLength(2);
+    expect(output).toContain('MOD: Compartido\n    │   └── RES: Recurso compartido');
   });
 
   it('dispatches the selected export mode', async () => {
     const output = (await exporter.export(tree, 'compacto')).toString('utf8');
 
     expect(output).toContain('Portafolio Escolar');
-    expect(output).not.toContain('[APPLICATION]');
+    expect(output).toContain('APP: Portafolio Escolar');
   });
 });

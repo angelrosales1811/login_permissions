@@ -6,10 +6,9 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UserProfile } from './entities/user-profile.entity';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { FindOptionsWhere, In, Repository } from 'typeorm';
 import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
-import { CatalogFilterDto } from '../../common/dto/catalog-filter.dto';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
@@ -30,6 +29,7 @@ import { Resource } from '../resources/entities/resource.entity';
 import { RolePermission } from '../roles/entities/role-permission.entity';
 import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
+import { UserRolesFilterDto } from './dto/user-roles-filter.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
 import { TreeSnapshotService } from './tree-snapshot.service';
@@ -47,7 +47,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isMenuResponse(value: unknown): value is MenuResponseDto {
-  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== 'string' ||
+    typeof value.applicationId !== 'string' ||
+    typeof value.name !== 'string'
+  ) {
     return false;
   }
 
@@ -165,13 +170,20 @@ export class UsersService {
     };
   }
 
-  async getUserRoles(userId: string, query?: CatalogFilterDto): Promise<UserRole[]> {
-    const where: {
-      user_id: string;
-      active?: boolean;
-    } = {
+  async getUserRoles(userId: string, query?: UserRolesFilterDto): Promise<UserRole[]> {
+    const where: FindOptionsWhere<UserRole> = {
       user_id: userId,
     };
+
+    if (query?.applicationId) {
+      const roles = await this.roleRepository.find({
+        where: { applicationId: query.applicationId },
+      });
+      if (!roles.length) {
+        return [];
+      }
+      where.role_id = In(roles.map((role) => role.id));
+    }
 
     if (!query?.includeInactive) {
       where.active = query?.active !== undefined ? query.active : true;
@@ -612,7 +624,12 @@ export class UsersService {
       })),
     });
 
-    const applicationIds = [...new Set(roleModules.map((relation) => relation.application_id))];
+    const applicationIds = [
+      ...new Set([
+        ...roles.map((role) => role.applicationId),
+        ...roleModules.map((relation) => relation.application_id),
+      ]),
+    ];
 
     const applications = await this.applicationRepository.find({
       where: applicationIds.map((id) => ({
@@ -664,6 +681,13 @@ export class UsersService {
       })),
     });
 
+    const menusByApplication = new Map<string, MenuResponseDto[]>();
+    for (const menu of menus) {
+      const applicationMenus = menusByApplication.get(menu.applicationId) ?? [];
+      applicationMenus.push(menu);
+      menusByApplication.set(menu.applicationId, applicationMenus);
+    }
+
     // =========================
     // LOOKUP MAPS
     // =========================
@@ -686,11 +710,14 @@ export class UsersService {
           name: application.name,
           description: application.description,
 
-          roles: roles.map((role) => ({
-            id: role.id,
-            internalName: role.internal_name,
-            externalName: role.external_name,
-          })),
+          roles: roles
+            .filter((role) => role.applicationId === application.id)
+            .map((role) => ({
+              id: role.id,
+              applicationId: role.applicationId,
+              internalName: role.internal_name,
+              externalName: role.external_name,
+            })),
 
           modules: applicationModules.map((relation) => {
             const moduleEntity = modules.find((module) => module.id === relation.module_id);
@@ -734,13 +761,9 @@ export class UsersService {
             };
           }),
 
-          menus: menus.map((menu) => ({
+          menus: (menusByApplication.get(application.id) ?? []).map((menu) => ({
             ...menu,
-
-            items: menu.items.map((item) => ({
-              ...item,
-              //requiredPermissions: [],
-            })),
+            items: menu.items.map((item) => ({ ...item })),
           })),
         };
       }),

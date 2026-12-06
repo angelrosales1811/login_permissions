@@ -18,6 +18,7 @@ import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from './entities/user-profile.entity';
 import { UsersService } from './users.service';
 import { TreeSnapshotService } from './tree-snapshot.service';
+import { In } from 'typeorm';
 
 describe('UsersService individual lifecycle', () => {
   let service: UsersService;
@@ -66,26 +67,19 @@ describe('UsersService individual lifecycle', () => {
     );
     userRoleRepository.save.mockImplementation((relation: UserRole) => Promise.resolve(relation));
 
-    const repositoryEntities = [
-      RoleModule,
-      ModuleResource,
-      RolePermission,
-      Application,
-      ModuleEntity,
-      Resource,
-      Permission,
-    ];
-
     const app: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: getRepositoryToken(UserProfile), useValue: userProfileRepository },
         { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: getRepositoryToken(Role), useValue: roleRepository },
-        ...repositoryEntities.map((entity) => ({
-          provide: getRepositoryToken(entity),
-          useValue: {},
-        })),
+        { provide: getRepositoryToken(RoleModule), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(ModuleResource), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(RolePermission), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(Application), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(ModuleEntity), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(Resource), useValue: { find: jest.fn() } },
+        { provide: getRepositoryToken(Permission), useValue: { find: jest.fn() } },
         { provide: PermissionCacheService, useValue: permissionCacheService },
         { provide: TreeSnapshotService, useValue: treeSnapshotService },
         { provide: AuditContextService, useValue: auditContextService },
@@ -106,6 +100,7 @@ describe('UsersService individual lifecycle', () => {
       email: 'user@example.com',
       active: true,
     });
+
     const roles = [
       Object.assign(new UserRole(), {
         id: 'assignment-id',
@@ -125,6 +120,24 @@ describe('UsersService individual lifecycle', () => {
     expect(userRoleRepository.find).toHaveBeenCalledWith({
       where: {
         user_id: user.id,
+        active: true,
+      },
+    });
+  });
+
+  it('filters a user role listing by the owning application', async () => {
+    roleRepository.find.mockResolvedValue([{ id: 'role-id', applicationId: 'app-id' }]);
+    userRoleRepository.find.mockResolvedValue([]);
+
+    await expect(service.getUserRoles('user-id', { applicationId: 'app-id' })).resolves.toEqual([]);
+
+    expect(roleRepository.find).toHaveBeenCalledWith({
+      where: { applicationId: 'app-id' },
+    });
+    expect(userRoleRepository.find).toHaveBeenCalledWith({
+      where: {
+        user_id: 'user-id',
+        role_id: In(['role-id']),
         active: true,
       },
     });
@@ -210,6 +223,123 @@ describe('UsersService individual lifecycle', () => {
     });
 
     expect(navigationService.recordMenuAccess).toHaveBeenCalledWith(user.id, menuAccessAudit);
+  });
+
+  it('keeps menus under their owning application and rebuilds legacy snapshots', async () => {
+    const user = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      email: 'user@example.com',
+      full_name: 'User Name',
+      active: true,
+    });
+    const menuAccessAudit = {
+      moduleIds: [],
+      permissionIds: [],
+      shouldRecord: false,
+    };
+    const legacySnapshot = {
+      accessTree: { applications: [] },
+      menus: [{ id: 'legacy-menu', name: 'Legacy', items: [] }],
+      menuAccessAudit,
+    };
+    const roleModuleRepository = { find: jest.fn().mockResolvedValue([]) };
+    const moduleResourceRepository = { find: jest.fn().mockResolvedValue([]) };
+    const rolePermissionRepository = { find: jest.fn().mockResolvedValue([]) };
+    const applicationRepository = {
+      find: jest.fn().mockResolvedValue([
+        { id: 'app-one', code: 'one', name: 'Application One', active: true },
+        { id: 'app-two', code: 'two', name: 'Application Two', active: true },
+      ]),
+    };
+    const moduleRepository = { find: jest.fn().mockResolvedValue([]) };
+    const resourceRepository = { find: jest.fn().mockResolvedValue([]) };
+    const permissionRepository = { find: jest.fn().mockResolvedValue([]) };
+
+    userProfileRepository.findOne.mockResolvedValue(user);
+    userRoleRepository.find.mockResolvedValue([
+      { role_id: 'role-one', active: true },
+      { role_id: 'role-two', active: true },
+    ]);
+    roleRepository.find.mockResolvedValue([
+      { id: 'role-one', applicationId: 'app-one', active: true },
+      { id: 'role-two', applicationId: 'app-two', active: true },
+    ]);
+    navigationService.getMenuSnapshotByUser.mockResolvedValue({
+      menus: [
+        {
+          id: 'menu-one',
+          applicationId: 'app-one',
+          name: 'Menu One',
+          items: [{ id: 'item-one', name: 'Item One' }],
+        },
+        {
+          id: 'menu-two',
+          applicationId: 'app-two',
+          name: 'Menu Two',
+          items: [{ id: 'item-two', name: 'Item Two' }],
+        },
+      ],
+      auditContext: menuAccessAudit,
+    });
+    treeSnapshotService.getOrBuild.mockImplementationOnce(
+      async (
+        _userId: string,
+        isValidPayload: (payload: unknown) => boolean,
+        buildLive: () => Promise<unknown>
+      ) => {
+        expect(isValidPayload(legacySnapshot)).toBe(false);
+        return { payload: await buildLive(), cacheHit: false };
+      }
+    );
+
+    const app: TestingModule = await Test.createTestingModule({
+      providers: [
+        UsersService,
+        { provide: getRepositoryToken(UserProfile), useValue: userProfileRepository },
+        { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
+        { provide: getRepositoryToken(Role), useValue: roleRepository },
+        { provide: getRepositoryToken(RoleModule), useValue: roleModuleRepository },
+        { provide: getRepositoryToken(ModuleResource), useValue: moduleResourceRepository },
+        { provide: getRepositoryToken(RolePermission), useValue: rolePermissionRepository },
+        { provide: getRepositoryToken(Application), useValue: applicationRepository },
+        { provide: getRepositoryToken(ModuleEntity), useValue: moduleRepository },
+        { provide: getRepositoryToken(Resource), useValue: resourceRepository },
+        { provide: getRepositoryToken(Permission), useValue: permissionRepository },
+        { provide: PermissionCacheService, useValue: permissionCacheService },
+        { provide: TreeSnapshotService, useValue: treeSnapshotService },
+        { provide: AuditContextService, useValue: auditContextService },
+        { provide: AuditEntityService, useValue: auditEntityService },
+        { provide: NavigationService, useValue: navigationService },
+        { provide: AuditLogService, useValue: auditLogService },
+        { provide: AuthService, useValue: authService },
+      ],
+    }).compile();
+
+    service = app.get(UsersService);
+    const result = await service.getSystemTree(user.id);
+
+    expect(result.applications).toEqual([
+      expect.objectContaining({
+        id: 'app-one',
+        menus: [
+          expect.objectContaining({
+            id: 'menu-one',
+            items: [{ id: 'item-one', name: 'Item One' }],
+          }),
+        ],
+      }),
+      expect.objectContaining({
+        id: 'app-two',
+        menus: [
+          expect.objectContaining({
+            id: 'menu-two',
+            items: [{ id: 'item-two', name: 'Item Two' }],
+          }),
+        ],
+      }),
+    ]);
+    expect(roleModuleRepository.find).toHaveBeenCalledTimes(1);
+    expect(applicationRepository.find).toHaveBeenCalledTimes(1);
   });
 
   it('previews role replacement without saving relations or rebuilding the cache', async () => {

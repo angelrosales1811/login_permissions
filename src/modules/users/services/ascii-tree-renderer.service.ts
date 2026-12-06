@@ -57,7 +57,24 @@ export class AsciiTreeRendererService {
             : `[${node.entityType}] ${node.externalName}`,
         ];
       case 'compacto':
-        return [node.externalName];
+        return [`${this.compactEntityType(node.entityType)}: ${node.externalName}`];
+    }
+  }
+
+  private compactEntityType(entityType: string): string {
+    switch (entityType) {
+      case 'APPLICATION':
+        return 'APP';
+      case 'MODULE':
+        return 'MOD';
+      case 'RESOURCE':
+        return 'RES';
+      case 'PERMISSION':
+        return 'PERM';
+      case 'MENU_ITEM':
+        return 'ITEM';
+      default:
+        return entityType;
     }
   }
 }

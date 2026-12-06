@@ -8,12 +8,21 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import { In, Repository } from 'typeorm';
+import {
+  FindOperator,
+  FindOptionsWhere,
+  ILike,
+  In,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 
 import { PermissionCacheService } from '../permissions/permission-cache.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
+import { RoleFilterDto } from './dto/role-filter.dto';
 
+import { Application } from '../applications/entities/application.entity';
 import { ModuleResource } from '../modules/entities/module-resource.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -53,6 +62,9 @@ import { RelationshipImpactResponseDto } from '../../common/dto/relationship-imp
 @Injectable()
 export class RolesService {
   constructor(
+    @InjectRepository(Application)
+    private readonly applicationRepository: Repository<Application>,
+
     @InjectRepository(UserRole)
     private readonly userRoleRepository: Repository<UserRole>,
 
@@ -138,18 +150,65 @@ export class RolesService {
       .map((role) => role.internal_name.toUpperCase());
   }
 
-  async create(dto: CreateRoleDto): Promise<Role> {
-    const exists = await this.roleRepository.findOne({
-      where: {
-        internal_name: dto.internal_name,
-      },
-    });
+  private async validateRoleNames(
+    applicationId: string,
+    internalName: string,
+    externalName: string,
+    roleId?: string
+  ): Promise<void> {
+    const query = this.roleRepository
+      .createQueryBuilder('role')
+      .where('role.application_id = :applicationId', { applicationId })
+      .andWhere(
+        '(UPPER(role.internal_name) = UPPER(:internalName) OR UPPER(role.external_name) = UPPER(:externalName))',
+        { internalName, externalName }
+      );
 
-    if (exists) {
-      throw new ConflictException('El rol ya existe');
+    if (roleId) {
+      query.andWhere('role.id != :roleId', { roleId });
     }
 
+    if (await query.getOne()) {
+      throw new ConflictException('Ya existe un rol con ese nombre en la aplicación');
+    }
+  }
+
+  private async saveRole(role: Role): Promise<Role> {
+    try {
+      return await this.roleRepository.save(role);
+    } catch (error) {
+      if (error instanceof QueryFailedError) {
+        const databaseError = error.driverError as
+          | { code?: string; constraint?: string }
+          | undefined;
+        if (
+          databaseError &&
+          databaseError.code === '23505' &&
+          ['uq_roles_internal_application', 'uq_roles_external_application'].includes(
+            databaseError.constraint ?? ''
+          )
+        ) {
+          throw new ConflictException('Ya existe un rol con ese nombre en la aplicación');
+        }
+      }
+      throw error;
+    }
+  }
+
+  async create(dto: CreateRoleDto): Promise<Role> {
+    if (!dto.applicationId) {
+      throw new BadRequestException('applicationId es obligatorio');
+    }
+    const application = await this.applicationRepository.findOne({
+      where: { id: dto.applicationId, active: true },
+    });
+    if (!application) {
+      throw new NotFoundException(`Application ${dto.applicationId} not found or inactive`);
+    }
+    await this.validateRoleNames(dto.applicationId, dto.internal_name, dto.external_name);
+
     const role = this.roleRepository.create({
+      applicationId: dto.applicationId,
       internal_name: dto.internal_name,
       external_name: dto.external_name,
       description: dto.description,
@@ -160,7 +219,7 @@ export class RolesService {
 
     this.auditEntityService.applyCreationAudit(role, context);
 
-    const saved = await this.roleRepository.save(role);
+    const saved = await this.saveRole(role);
 
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.CREATE,
@@ -168,11 +227,11 @@ export class RolesService {
       moduleName: 'IAM',
 
       entityName: AUDIT_ENTITIES.ROLE,
-
       recordId: saved.id,
-
+      applicationId: saved.applicationId,
       newValues: {
         id: saved.id,
+        applicationId: saved.applicationId,
         internal_name: saved.internal_name,
         external_name: saved.external_name,
         description: saved.description,
@@ -183,26 +242,30 @@ export class RolesService {
     return saved;
   }
 
-  async findAll(query?: CatalogFilterDto): Promise<Role[]> {
-    let where = {};
-
-    if (!query?.includeInactive) {
-      where =
-        query?.active !== undefined
-          ? {
-              active: query.active,
-            }
-          : {
-              active: true,
-            };
-    }
-
+  async findAll(query?: RoleFilterDto): Promise<Role[]> {
+    const where: FindOptionsWhere<Role> = {
+      ...(query?.applicationId ? { applicationId: query.applicationId } : {}),
+      ...(!query?.includeInactive
+        ? { active: query?.active !== undefined ? query.active : true }
+        : {}),
+    };
+    const conditions: FindOptionsWhere<Role>[] = query?.search
+      ? [
+          { ...where, internal_name: this.toSearchPattern(query.search) },
+          { ...where, external_name: this.toSearchPattern(query.search) },
+        ]
+      : [where];
     return this.roleRepository.find({
-      where,
+      where: conditions,
       order: {
         internal_name: 'ASC',
       },
     });
+  }
+
+  private toSearchPattern(search: string): FindOperator<string> {
+    const escaped = search.replace(/[\\%_]/g, '\\$&');
+    return ILike(`%${escaped}%`);
   }
 
   async findOne(id: string): Promise<Role> {
@@ -225,10 +288,29 @@ export class RolesService {
     return role;
   }
 
+  private assertApplicationMatch(
+    role: Role,
+    applicationId: string,
+    relatedEntity: string
+  ): void {
+    if (role.applicationId !== applicationId) {
+      throw new BadRequestException(
+        `El rol y ${relatedEntity} deben pertenecer a la misma aplicación`
+      );
+    }
+  }
+
   async update(id: string, dto: UpdateRoleDto): Promise<Role> {
     const role = await this.findOne(id);
+    if (dto.applicationId !== undefined && dto.applicationId !== role.applicationId) {
+      throw new BadRequestException('No se puede cambiar la aplicación propietaria de un rol');
+    }
+    const internalName = dto.internal_name ?? role.internal_name;
+    const externalName = dto.external_name ?? role.external_name;
+    await this.validateRoleNames(role.applicationId, internalName, externalName, role.id);
 
     const oldValues = {
+      applicationId: role.applicationId,
       internal_name: role.internal_name,
       external_name: role.external_name,
       description: role.description,
@@ -245,7 +327,7 @@ export class RolesService {
 
     this.auditEntityService.applyUpdateAudit(role, context);
 
-    const updated = await this.roleRepository.save(role);
+    const updated = await this.saveRole(role);
 
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.UPDATE,
@@ -253,12 +335,11 @@ export class RolesService {
       moduleName: 'IAM',
 
       entityName: AUDIT_ENTITIES.ROLE,
-
       recordId: updated.id,
-
+      applicationId: updated.applicationId,
       oldValues,
-
       newValues: {
+        applicationId: updated.applicationId,
         internal_name: updated.internal_name,
         external_name: updated.external_name,
         description: updated.description,
@@ -271,6 +352,14 @@ export class RolesService {
 
   async updateStatus(id: string, active: boolean): Promise<Role> {
     const role = await this.findOne(id);
+    if (active && !role.active) {
+      const application = await this.applicationRepository.findOne({
+        where: { id: role.applicationId, active: true },
+      });
+      if (!application) {
+        throw new BadRequestException('No se puede activar el rol: su aplicación está inactiva');
+      }
+    }
     const previousActive = role.active;
 
     const oldValues = {
@@ -346,13 +435,14 @@ export class RolesService {
   }
 
   async assignRoleMenu(roleId: string, dto: AssignRoleMenuDto): Promise<RoleMenu> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     const menu = await this.menuRepository.findOne({
       where: { id: dto.menuId, active: true },
     });
     if (!menu) {
       throw new NotFoundException(`Menu ${dto.menuId} not found or inactive`);
     }
+    this.assertApplicationMatch(role, menu.applicationId, 'el menú');
     await this.assertMenuHasVisibleItem(menu.id, menu.applicationId);
 
     const existing = await this.roleMenuRepository.findOne({
@@ -413,13 +503,14 @@ export class RolesService {
     }
 
     if (active) {
-      await this.findActiveRoleOrThrow(roleId);
+      const role = await this.findActiveRoleOrThrow(roleId);
       const menu = await this.menuRepository.findOne({
         where: { id: menuId, active: true },
       });
       if (!menu) {
         throw new NotFoundException(`Menu ${menuId} not found or inactive`);
       }
+      this.assertApplicationMatch(role, menu.applicationId, 'el menú');
       await this.assertMenuHasVisibleItem(menu.id, menu.applicationId);
       relation.application_id = menu.applicationId;
     }
@@ -441,7 +532,7 @@ export class RolesService {
   }
 
   async updateRoleMenus(roleId: string, dto: UpdateRoleMenusDto): Promise<void> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     if (new Set(dto.menuIds).size !== dto.menuIds.length) {
       throw new BadRequestException('menuIds must not contain duplicates');
     }
@@ -464,6 +555,9 @@ export class RolesService {
       const activeMenuIds = new Set(menus.map((menu) => menu.id));
       const missingMenuId = diff.incoming.find((menuId) => !activeMenuIds.has(menuId));
       throw new NotFoundException(`Menu ${missingMenuId} not found or inactive`);
+    }
+    for (const menu of menus) {
+      this.assertApplicationMatch(role, menu.applicationId, 'el menú');
     }
     await Promise.all(
       menus.map((menu) => this.assertMenuHasVisibleItem(menu.id, menu.applicationId))
@@ -578,7 +672,7 @@ export class RolesService {
     roleId: string,
     dto: AssignRolePermissionDto
   ): Promise<RolePermission> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
 
     const resource = await this.resourceRepository.findOne({
       where: {
@@ -590,6 +684,7 @@ export class RolesService {
     if (!resource) {
       throw new NotFoundException(`Resource ${dto.resourceId} not found`);
     }
+    this.assertApplicationMatch(role, resource.application_id, 'el recurso');
     if (resource.application_id !== dto.applicationId) {
       throw new BadRequestException(
         `Application ${dto.applicationId} does not own resource ${dto.resourceId}`
@@ -728,6 +823,8 @@ export class RolesService {
       if (!role || !resource || !permission) {
         throw new NotFoundException('Role, resource or permission not found or inactive');
       }
+      this.assertApplicationMatch(role, resource.application_id, 'el recurso');
+      relation.application_id = role.applicationId;
     }
 
     relation.active = active;
@@ -762,7 +859,10 @@ export class RolesService {
     return updated;
   }
 
-  private async validateRolePermissionItems(items: RolePermissionItemDto[]): Promise<void> {
+  private async validateRolePermissionItems(
+    items: RolePermissionItemDto[],
+    roleApplicationId: string
+  ): Promise<void> {
     if (items.length === 0) {
       return;
     }
@@ -793,13 +893,18 @@ export class RolesService {
           `Application ${item.applicationId} does not own resource ${item.resourceId}`
         );
       }
+      if (item.applicationId !== roleApplicationId) {
+        throw new BadRequestException(
+          `El recurso ${item.resourceId} pertenece a una aplicación distinta a la del rol`
+        );
+      }
     }
   }
 
   /////////////////////////////////////////
 
   async updateRolePermissions(roleId: string, dto: UpdateRolePermissionsDto): Promise<void> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     const allRelations = await this.rolePermissionRepository.find({
       where: { role_id: roleId },
     });
@@ -809,7 +914,7 @@ export class RolesService {
       dto.permissions.map((item) => item.resourceId),
       'resource'
     );
-    await this.validateRolePermissionItems(dto.permissions);
+    await this.validateRolePermissionItems(dto.permissions, role.applicationId);
 
     const relationByResource = new Map(
       allRelations.map((relation) => [relation.resource_id, relation])
@@ -968,7 +1073,7 @@ export class RolesService {
     roleId: string,
     dto: UpdateRolePermissionsDto
   ): Promise<RelationshipImpactResponseDto> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     const currentRelations = await this.rolePermissionRepository.find({
       where: { role_id: roleId, active: true },
     });
@@ -977,7 +1082,7 @@ export class RolesService {
       dto.permissions.map((item) => item.resourceId),
       'resource'
     );
-    await this.validateRolePermissionItems(dto.permissions);
+    await this.validateRolePermissionItems(dto.permissions, role.applicationId);
 
     const impact = createRelationshipImpactResponse(
       diff,
@@ -1036,7 +1141,7 @@ export class RolesService {
   }
 
   async assignRoleModule(roleId: string, dto: AssignRoleModuleDto): Promise<RoleModule> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
 
     const module = await this.moduleRepository.findOne({
       where: {
@@ -1048,6 +1153,7 @@ export class RolesService {
     if (!module) {
       throw new NotFoundException(`Module ${dto.moduleId} not found`);
     }
+    this.assertApplicationMatch(role, module.application_id, 'el módulo');
 
     const existing = await this.roleModuleRepository.findOne({
       where: {
@@ -1155,6 +1261,7 @@ export class RolesService {
       if (!role || !module) {
         throw new NotFoundException('Role or module not found or inactive');
       }
+      this.assertApplicationMatch(role, module.application_id, 'el módulo');
       activeModule = module;
     }
 
@@ -1195,7 +1302,7 @@ export class RolesService {
   }
 
   async updateRoleModules(roleId: string, dto: UpdateRoleModulesDto): Promise<void> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     const allRelations = await this.roleModuleRepository.find({
       where: { role_id: roleId },
     });
@@ -1214,6 +1321,9 @@ export class RolesService {
       const activeModuleIds = new Set(modules.map((module) => module.id));
       const missingModuleId = diff.incoming.find((moduleId) => !activeModuleIds.has(moduleId));
       throw new NotFoundException(`Module ${missingModuleId} not found or inactive`);
+    }
+    for (const module of modules) {
+      this.assertApplicationMatch(role, module.application_id, 'el módulo');
     }
 
     const moduleById = new Map(modules.map((module) => [module.id, module]));
@@ -1310,7 +1420,7 @@ export class RolesService {
     roleId: string,
     dto: UpdateRoleModulesDto
   ): Promise<RelationshipImpactResponseDto> {
-    await this.findActiveRoleOrThrow(roleId);
+    const role = await this.findActiveRoleOrThrow(roleId);
     const currentRelations = await this.roleModuleRepository.find({
       where: { role_id: roleId, active: true },
     });
@@ -1329,6 +1439,9 @@ export class RolesService {
       const missingModuleId = diff.incoming.find((moduleId) => !activeModuleIds.has(moduleId));
       throw new NotFoundException(`Module ${missingModuleId} not found or inactive`);
     }
+    for (const module of modules) {
+      this.assertApplicationMatch(role, module.application_id, 'el módulo');
+    }
 
     return createRelationshipImpactResponse(
       diff,
@@ -1339,11 +1452,9 @@ export class RolesService {
     );
   }
 
-  async getPermissionMatrix(): Promise<PermissionMatrixResponseDto[]> {
+  async getPermissionMatrix(applicationId?: string): Promise<PermissionMatrixResponseDto[]> {
     const roles = await this.roleRepository.find({
-      where: {
-        active: true,
-      },
+      where: applicationId ? { active: true, applicationId } : { active: true },
     });
 
     const rolePermissions = await this.rolePermissionRepository.find({

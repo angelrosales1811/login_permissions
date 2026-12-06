@@ -4,6 +4,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
 import { RolePermission } from '../roles/entities/role-permission.entity';
+import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserProfile } from '../users/entities/user-profile.entity';
 
@@ -134,10 +135,13 @@ export class PermissionCacheService {
         .addSelect('rp.permission_id', 'permission_id')
         .addSelect('p.permission_code', 'permission_code')
         .from(UserRole, 'ur')
+        .innerJoin(Role, 'role', 'role.id = ur.role_id')
         .innerJoin(RolePermission, 'rp', 'rp.role_id = ur.role_id')
         .innerJoin(Permission, 'p', 'p.id = rp.permission_id')
         .where('ur.user_id = :userId', { userId })
         .andWhere('ur.active = true')
+        .andWhere('role.active = true')
+        .andWhere('role.application_id = rp.application_id')
         .andWhere('rp.active = true')
         .andWhere('p.active = true')
         .getRawMany<{
