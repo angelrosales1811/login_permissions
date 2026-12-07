@@ -1,5 +1,12 @@
 # Análisis: relación `menu` → `menu_items`
 
+> Este análisis documenta el diseño y despliegue históricos de expansión. Las
+> contracciones posteriores retiraron `menu_items.menu_id` y
+> `menu_items.display_order`; el orden vigente está en `menu_menu_items`.
+> Consulta los informes de [desacoplamiento de menu_id](./refactors/remove-menu-id-from-menu-items.md)
+> y [retiro de display_order del item](./refactors/remove-display-order-from-menu-items.md)
+> para el estado actual.
+
 ## Alcance y conclusión ejecutiva
 
 Se analizó el cambio de `menu_items.menu_id` a una relación muchos-a-muchos

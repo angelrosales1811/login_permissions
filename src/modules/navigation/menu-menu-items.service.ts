@@ -50,7 +50,8 @@ export class MenuMenuItemsService {
       throw new ConflictException('El elemento ya está asociado activamente al menú');
     }
 
-    await this.assertDisplayOrderAvailable(menuId, dto.display_order, existing?.id);
+    const displayOrder = dto.display_order ?? (await this.getNextDisplayOrder(menuId));
+    await this.assertDisplayOrderAvailable(menuId, displayOrder, existing?.id);
     const context = this.requireAuditContext();
     const oldValues = existing ? { ...existing } : undefined;
     const relation =
@@ -60,13 +61,13 @@ export class MenuMenuItemsService {
         menuItemId: item.id,
         applicationId: menu.applicationId,
         description: `${menu.internalName}/${item.internalName}`,
-        displayOrder: dto.display_order,
+        displayOrder,
         active: true,
       });
 
     if (existing) {
       relation.applicationId = menu.applicationId;
-      relation.displayOrder = dto.display_order;
+      relation.displayOrder = displayOrder;
       relation.description ??= `${menu.internalName}/${item.internalName}`;
       relation.active = true;
       this.auditEntityService.applyUpdateAudit(relation, context);
@@ -366,6 +367,14 @@ export class MenuMenuItemsService {
         `Ya existe una asociación activa con display_order ${displayOrder} en el menú`
       );
     }
+  }
+
+  private async getNextDisplayOrder(menuId: string): Promise<number> {
+    const lastActiveRelation = await this.menuMenuItemRepository.findOne({
+      where: { menuId, active: true },
+      order: { displayOrder: 'DESC' },
+    });
+    return (lastActiveRelation?.displayOrder ?? -1) + 1;
   }
 
   private async hasActiveRoleMenu(menuId: string): Promise<boolean> {

@@ -81,10 +81,12 @@ describe('MenuMenuItemsService', () => {
 
   it('allows one Menu Item to have independent order in multiple menus', async () => {
     const first = await service.create('menu-a', {
+      menu_id: 'menu-a',
       menu_item_id: 'shared-item',
       display_order: 2,
     });
     const second = await service.create('menu-b', {
+      menu_id: 'menu-b',
       menu_item_id: 'shared-item',
       display_order: 8,
     });
@@ -108,6 +110,18 @@ describe('MenuMenuItemsService', () => {
     );
   });
 
+  it('assigns the next association order when display_order is omitted', async () => {
+    menuMenuItemRepository.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'last-link', displayOrder: 4, active: true });
+
+    await service.create('menu-a', { menu_id: 'menu-a', menu_item_id: 'shared-item' });
+
+    expect(menuMenuItemRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ displayOrder: 5 })
+    );
+  });
+
   it('rejects associations across applications', async () => {
     menuItemRepository.findOne.mockResolvedValueOnce({
       ...sharedItem,
@@ -115,7 +129,11 @@ describe('MenuMenuItemsService', () => {
     });
 
     await expect(
-      service.create('menu-a', { menu_item_id: 'shared-item', display_order: 1 })
+      service.create('menu-a', {
+        menu_id: 'menu-a',
+        menu_item_id: 'shared-item',
+        display_order: 1,
+      })
     ).rejects.toBeInstanceOf(ConflictException);
     expect(menuMenuItemRepository.save).not.toHaveBeenCalled();
   });
@@ -129,7 +147,11 @@ describe('MenuMenuItemsService', () => {
     });
 
     await expect(
-      service.create('menu-a', { menu_item_id: 'shared-item', display_order: 1 })
+      service.create('menu-a', {
+        menu_id: 'menu-a',
+        menu_item_id: 'shared-item',
+        display_order: 1,
+      })
     ).rejects.toBeInstanceOf(ConflictException);
     expect(menuMenuItemRepository.save).not.toHaveBeenCalled();
   });

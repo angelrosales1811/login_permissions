@@ -23,19 +23,16 @@ describe('CreateMenuItemDto', () => {
     application_id: '4dedef44-9b8f-488d-8c10-f6c296d9025b',
   };
 
-  it('accepts a menu item without a menu or item order', async () => {
+  it('accepts an independent menu item', async () => {
     await expect(validationPipe.transform(payload, metadata)).resolves.toMatchObject(payload);
   });
 
-  it('rejects legacy menu placement fields from create and update contracts', async () => {
-    const legacyFields = {
-      menu_id: 'd1bcb32a-42ba-4ff7-a557-d49ba19f7ca4',
-      display_order: 1,
-    };
+  it('rejects menu_id from create and update item contracts', async () => {
+    const legacyField = { menu_id: 'd1bcb32a-42ba-4ff7-a557-d49ba19f7ca4' };
     await expect(
-      validationPipe.transform({ ...payload, ...legacyFields }, metadata)
+      validationPipe.transform({ ...payload, ...legacyField }, metadata)
     ).rejects.toThrow(BadRequestException);
-    await expect(validationPipe.transform(legacyFields, updateMetadata)).rejects.toThrow(
+    await expect(validationPipe.transform(legacyField, updateMetadata)).rejects.toThrow(
       BadRequestException
     );
   });

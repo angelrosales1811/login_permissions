@@ -1,5 +1,19 @@
 # FASE 0.9 - MENU_MENU_ITEMS (estado después de la refactorización)
 
+> Actualización posterior: este documento conserva el estado histórico de la
+> fase de expansión. `menu_items.menu_id` se retiró en la fase 1.1 y
+> `menu_items.display_order` en la fase 1.2. El contrato vigente crea la
+> asociación mediante `POST /navigation/menu-menu-items`; el orden pertenece a
+> `menu_menu_items.display_order`. Consulta los informes de
+> [desacoplamiento de menu_id](./refactors/remove-menu-id-from-menu-items.md) y
+> [retiro del orden del item](./refactors/remove-display-order-from-menu-items.md)
+> para el estado actual.
+>
+> Las secciones siguientes describen el diseño y despliegue históricos de
+> expansión. Cualquier afirmación sobre columnas legacy de `menu_items` o la
+> ruta de asociación debe leerse como contexto histórico, no como contrato
+> vigente.
+
 ## 0.1. Contrato desacoplado de Menu Item
 
 La refactorización posterior a la expansión completa el desacoplamiento:
@@ -25,8 +39,8 @@ menu
 (`module_id`, nombres, `route`, `icon` y `application_id`). No recibe un menú ni
 un orden, no crea una asociación y no refleja valores en las columnas legacy.
 La asociación se crea después con
-`POST /navigation/menus/:menuId/items` y el orden vive exclusivamente en
-`menu_menu_items`.
+`POST /navigation/menu-menu-items` y el orden vive exclusivamente en
+`menu_menu_items.display_order`.
 
 El DTO de actualización tampoco permite mover el elemento ni asignarle orden;
 la actualización de asociación se administra desde las rutas

@@ -9,15 +9,6 @@ export class MenuItemEntity implements AuditableEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  // Deprecated - usar menu_menu_items.
-  @Column({
-    name: 'menu_id',
-    type: 'uuid',
-    nullable: true,
-    select: false,
-  })
-  menuId?: string | null;
-
   @Column({
     name: 'internal_name',
   })
@@ -37,15 +28,6 @@ export class MenuItemEntity implements AuditableEntity {
     nullable: true,
   })
   icon?: string;
-
-  // Deprecated - usar menu_menu_items.
-  @Column({
-    name: 'display_order',
-    type: 'integer',
-    nullable: true,
-    select: false,
-  })
-  displayOrder?: number | null;
 
   @Column()
   active!: boolean;

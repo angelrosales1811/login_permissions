@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiOperation,
   ApiParam,
   ApiQuery,
@@ -44,6 +45,7 @@ import { UpdateMenuMenuItemDto } from './dto/update-menu-menu-item.dto';
 import { UpdateMenuMenuItemStatusDto } from './dto/update-menu-menu-item-status.dto';
 import { ReplaceMenuMenuItemsDto } from './dto/replace-menu-menu-items.dto';
 import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
+import { MenuItemResponseDto } from './dto/menu-item-response.dto';
 
 @ApiTags('Navigation')
 @Controller('navigation')
@@ -400,25 +402,45 @@ export class NavigationController {
 
   /////////////////////////////
 
-  @Post('menus/:menuId/items')
+  @Post('menu-menu-items')
   @Permissions('app_aim', 'resource_iam_navigation', '755')
   @ApiOperation({
     summary: 'Asociar un Menu Item a un menú',
     description:
       'Crea o reactiva la asociación independiente del Menu Item. El orden pertenece a esta relación.',
   })
-  @ApiParam({ name: 'menuId', format: 'uuid', description: 'UUID del menú' })
-  @ApiResponse({ status: 201, type: MenuMenuItemResponseDto })
+  @ApiBody({
+    type: CreateMenuMenuItemDto,
+    examples: {
+      association: {
+        summary: 'Asociar un elemento existente',
+        value: {
+          menu_id: '550e8400-e29b-41d4-a716-446655440000',
+          menu_item_id: '550e8400-e29b-41d4-a716-446655440001',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    type: MenuMenuItemResponseDto,
+    example: {
+      id: '550e8400-e29b-41d4-a716-446655440002',
+      menuId: '550e8400-e29b-41d4-a716-446655440000',
+      menuItemId: '550e8400-e29b-41d4-a716-446655440001',
+      applicationId: '550e8400-e29b-41d4-a716-446655440003',
+      description: 'ADMIN/menu_item_portfolio_e_home',
+      displayOrder: 0,
+      active: true,
+    },
+  })
   @ApiResponse({ status: 404, description: 'Menú o Menu Item no encontrado' })
   @ApiResponse({
     status: 409,
     description: 'El elemento ya está asociado o no pertenece a la misma aplicación',
   })
-  createMenuMenuItem(
-    @Param('menuId', ParseUUIDPipe) menuId: string,
-    @Body() dto: CreateMenuMenuItemDto
-  ) {
-    return this.menuMenuItemsService.create(menuId, dto);
+  createMenuMenuItem(@Body() dto: CreateMenuMenuItemDto) {
+    return this.menuMenuItemsService.create(dto.menu_id, dto);
   }
 
   @Get('menus/:menuId/items/:menuItemId')
@@ -505,11 +527,22 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Crear Menu Item independiente',
     description:
-      'Crea un Menu Item sin asociarlo a un menú ni asignarle un orden. Use POST /navigation/menus/:menuId/items para crear la asociación.',
+      'Crea un Menu Item independiente. La asociación con un menú se crea después mediante POST /navigation/menu-menu-items.',
   })
   @ApiResponse({
     status: 201,
     description: 'Menu Item creado correctamente',
+    type: MenuItemResponseDto,
+    example: {
+      id: '550e8400-e29b-41d4-a716-446655440001',
+      internalName: 'menu_item_portfolio_e_home',
+      externalName: 'Inicio',
+      route: '/',
+      icon: 'home',
+      active: true,
+      moduleId: '550e8400-e29b-41d4-a716-446655440002',
+      applicationId: '550e8400-e29b-41d4-a716-446655440003',
+    },
   })
   @ApiResponse({
     status: 404,
@@ -552,6 +585,7 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Listar items del menú',
   })
+  @ApiResponse({ status: 200, type: [MenuItemResponseDto] })
   findMenuItems(
     @Param('id', ParseUUIDPipe)
     id: string
@@ -568,6 +602,7 @@ export class NavigationController {
   @ApiResponse({
     status: 200,
     description: 'menúItem encontrado',
+    type: MenuItemResponseDto,
   })
   findMenuItemById(@Param('id', ParseUUIDPipe) id: string) {
     return this.navigationService.findMenuItemById(id);
@@ -582,6 +617,7 @@ export class NavigationController {
   @ApiResponse({
     status: 200,
     description: 'Menu Item actualizado',
+    type: MenuItemResponseDto,
   })
   @ApiResponse({
     status: 409,
@@ -607,6 +643,7 @@ export class NavigationController {
   @ApiResponse({
     status: 200,
     description: 'Orden actualizado correctamente',
+    type: MenuMenuItemResponseDto,
   })
   @ApiResponse({
     status: 409,
@@ -646,6 +683,7 @@ export class NavigationController {
   @ApiResponse({
     status: 200,
     description: 'Estado actualizado correctamente',
+    type: MenuItemResponseDto,
   })
   updateMenuItemStatus(
     @Param('id', ParseUUIDPipe)

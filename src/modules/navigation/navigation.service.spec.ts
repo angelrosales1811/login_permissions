@@ -3,7 +3,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
-import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -15,7 +14,6 @@ import { MenuMenuItem } from './entities/menu-menu-item.entity';
 import { Menu } from './entities/menu.entity';
 import { NavigationService } from './navigation.service';
 import { MenuMenuItemsService } from './menu-menu-items.service';
-import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 
 describe('NavigationService RoleMenus', () => {
   let service: NavigationService;
@@ -244,7 +242,7 @@ describe('NavigationService RoleMenus', () => {
     });
   });
 
-  it('returns menu items with order from the menu association only', async () => {
+  it('returns menu items in association order without adding association metadata', async () => {
     menuRepository.findOne.mockResolvedValue({
       id: 'menu-id',
       applicationId: 'app-id',
@@ -254,11 +252,24 @@ describe('NavigationService RoleMenus', () => {
         menuId: 'menu-id',
         menuItemId: 'shared-item',
         applicationId: 'app-id',
+        displayOrder: 2,
+        active: true,
+      },
+      {
+        menuId: 'menu-id',
+        menuItemId: 'second-item',
+        applicationId: 'app-id',
         displayOrder: 6,
         active: true,
       },
     ]);
     menuItemRepository.find.mockResolvedValue([
+      {
+        id: 'second-item',
+        applicationId: 'app-id',
+        externalName: 'Second',
+        active: true,
+      },
       {
         id: 'shared-item',
         applicationId: 'app-id',
@@ -267,9 +278,13 @@ describe('NavigationService RoleMenus', () => {
       },
     ]);
 
-    await expect(service.findMenuItems('menu-id')).resolves.toMatchObject([
-      { id: 'shared-item', associationDisplayOrder: 6 },
+    await expect(service.findMenuItems('menu-id')).resolves.toEqual([
+      expect.objectContaining({ id: 'shared-item' }),
+      expect.objectContaining({ id: 'second-item' }),
     ]);
+    expect(menuMenuItemRepository.find).toHaveBeenCalledWith(
+      expect.objectContaining({ order: { displayOrder: 'ASC' } })
+    );
   });
 
   it('creates a menu item independently from menus and order', async () => {
@@ -312,7 +327,6 @@ describe('NavigationService RoleMenus', () => {
 
     const savedItem = menuItemRepository.create.mock.calls[0][0];
     expect(savedItem).not.toHaveProperty('menuId');
-    expect(savedItem).not.toHaveProperty('displayOrder');
     expect(menuMenuItemRepository.save).not.toHaveBeenCalled();
     expect(auditLogService.record).toHaveBeenCalledTimes(1);
   });
@@ -350,30 +364,6 @@ describe('NavigationService RoleMenus', () => {
       })
     ).rejects.toThrow('El módulo y el Menu Item deben pertenecer a la misma aplicación');
     expect(menuItemRepository.save).not.toHaveBeenCalled();
-  });
-
-  it('omits legacy menu placement fields from Menu Item history snapshots', async () => {
-    const auditRecord = Object.assign(new AuditLog(), {
-      id: 'audit-id',
-      applicationId: 'app-id',
-      entityName: AUDIT_ENTITIES.MENU_ITEM,
-      oldValues: {
-        menuId: 'legacy-menu',
-        displayOrder: 1,
-        externalName: 'Anterior',
-      },
-      newValues: {
-        menu_id: 'legacy-menu',
-        display_order: 2,
-        externalName: 'Nuevo',
-      },
-    });
-    historyQueryBuilder.getManyAndCount.mockResolvedValue([[auditRecord], 1]);
-
-    const history = await service.getNavigationHistory(new NavigationHistoryQueryDto());
-
-    expect(history.items[0].oldValues).toEqual({ externalName: 'Anterior' });
-    expect(history.items[0].newValues).toEqual({ externalName: 'Nuevo' });
   });
 
   it('exports the new associations while retaining the legacy menuItems collection', async () => {

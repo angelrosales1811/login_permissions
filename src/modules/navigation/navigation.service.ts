@@ -325,15 +325,6 @@ export class NavigationService {
     qb.take(limit);
 
     const [items, total] = await qb.getManyAndCount();
-    const sanitizedItems = items.map((item) =>
-      item.entityName === AUDIT_ENTITIES.MENU_ITEM
-        ? {
-            ...item,
-            oldValues: this.omitLegacyMenuItemFields(item.oldValues),
-            newValues: this.omitLegacyMenuItemFields(item.newValues),
-          }
-        : item
-    );
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.VIEW_NAVIGATION_HISTORY,
       moduleName: AUDIT_MODULES.NAVIGATION,
@@ -347,7 +338,7 @@ export class NavigationService {
       page,
       limit,
       total,
-      items: sanitizedItems,
+      items,
     };
   }
 
@@ -670,9 +661,7 @@ export class NavigationService {
     return saved;
   }
 
-  async findMenuItems(
-    menuId: string
-  ): Promise<Array<MenuItemEntity & { associationDisplayOrder: number }>> {
+  async findMenuItems(menuId: string): Promise<MenuItemEntity[]> {
     const menu = await this.findMenuById(menuId);
     const relations = await this.menuMenuItemRepository.find({
       where: {
@@ -693,18 +682,19 @@ export class NavigationService {
       },
     });
     const itemById = new Map(items.map((item) => [item.id, item]));
-    return relations
-      .filter((relation) => relation.applicationId === menu.applicationId)
-      .map((relation) => {
-        const item = itemById.get(relation.menuItemId);
-        if (!item || item.applicationId !== relation.applicationId) {
-          return undefined;
-        }
-        return { ...item, associationDisplayOrder: relation.displayOrder };
-      })
-      .filter(
-        (item): item is MenuItemEntity & { associationDisplayOrder: number } => item !== undefined
-      );
+    const menuItems: MenuItemEntity[] = [];
+    for (const relation of relations) {
+      if (relation.applicationId !== menu.applicationId) {
+        continue;
+      }
+
+      const item = itemById.get(relation.menuItemId);
+      if (item && item.applicationId === relation.applicationId) {
+        menuItems.push(item);
+      }
+    }
+
+    return menuItems;
   }
 
   async updateMenuItem(id: string, dto: UpdateMenuItemDto): Promise<MenuItemEntity> {
@@ -838,18 +828,5 @@ export class NavigationService {
     });
 
     return updated;
-  }
-
-  private omitLegacyMenuItemFields(values?: object): object | undefined {
-    if (!values) {
-      return values;
-    }
-
-    const sanitized = { ...(values as Record<string, unknown>) };
-    delete sanitized.menuId;
-    delete sanitized.menu_id;
-    delete sanitized.displayOrder;
-    delete sanitized.display_order;
-    return sanitized;
   }
 }
