@@ -689,7 +689,7 @@ export class NavigationService {
 
   async findMenuItems(
     menuId: string
-  ): Promise<Array<MenuItemEntity & { internal_name: string; external_name: string }>> {
+  ): Promise<Array<MenuItemEntity & { internal_name_item: string; external_name_item: string }>> {
     const menu = await this.findMenuById(menuId);
     const relations = await this.menuMenuItemRepository.find({
       where: {
@@ -710,7 +710,9 @@ export class NavigationService {
       },
     });
     const itemById = new Map(items.map((item) => [item.id, item]));
-    const menuItems: Array<MenuItemEntity & { internal_name: string; external_name: string }> = [];
+    const menuItems: Array<
+      MenuItemEntity & { internal_name_item: string; external_name_item: string }
+    > = [];
     for (const relation of relations) {
       if (relation.applicationId !== menu.applicationId) {
         continue;
@@ -720,8 +722,8 @@ export class NavigationService {
       if (item && item.applicationId === relation.applicationId) {
         menuItems.push({
           ...item,
-          internal_name: item.internalName,
-          external_name: item.externalName,
+          internal_name_item: item.internalName,
+          external_name_item: item.externalName,
         });
       }
     }

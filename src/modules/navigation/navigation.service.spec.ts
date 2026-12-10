@@ -315,18 +315,21 @@ describe('NavigationService RoleMenus', () => {
       },
     ]);
 
-    await expect(service.findMenuItems('menu-id')).resolves.toEqual([
+    const response = await service.findMenuItems('menu-id');
+    expect(response).toEqual([
       expect.objectContaining({
         id: 'shared-item',
-        internal_name: 'shared',
-        external_name: 'Shared',
+        internal_name_item: 'shared',
+        external_name_item: 'Shared',
       }),
       expect.objectContaining({
         id: 'second-item',
-        internal_name: 'second',
-        external_name: 'Second',
+        internal_name_item: 'second',
+        external_name_item: 'Second',
       }),
     ]);
+    expect(response[0]).not.toHaveProperty('internal_name');
+    expect(response[0]).not.toHaveProperty('external_name');
     expect(menuMenuItemRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({ order: { displayOrder: 'ASC' } })
     );

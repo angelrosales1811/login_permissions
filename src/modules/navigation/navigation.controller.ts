@@ -35,19 +35,19 @@ import { UpdateMenuDto } from './dto/update-menu.dto';
 
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
 import { CreateMenuItemDto } from './dto/create-menu-item.dto';
-import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
-import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
-import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
-import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
 import { CreateMenuMenuItemDto } from './dto/create-menu-menu-item.dto';
-import { MenuMenuItemsService } from './menu-menu-items.service';
-import { UpdateMenuMenuItemDto } from './dto/update-menu-menu-item.dto';
-import { UpdateMenuMenuItemStatusDto } from './dto/update-menu-menu-item-status.dto';
-import { ReplaceMenuMenuItemsDto } from './dto/replace-menu-menu-items.dto';
-import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
 import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
 import { MenuItemResponseDto } from './dto/menu-item-response.dto';
 import { MenuItemWithNamesResponseDto } from './dto/menu-item-with-names-response.dto';
+import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
+import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
+import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
+import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
+import { ReplaceMenuMenuItemsDto } from './dto/replace-menu-menu-items.dto';
+import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
+import { UpdateMenuMenuItemStatusDto } from './dto/update-menu-menu-item-status.dto';
+import { UpdateMenuMenuItemDto } from './dto/update-menu-menu-item.dto';
+import { MenuMenuItemsService } from './menu-menu-items.service';
 
 @ApiTags('Navigation')
 @Controller('navigation')
@@ -561,31 +561,12 @@ export class NavigationController {
     return this.navigationService.createMenuItem(dto);
   }
 
-  // @Post('menu-permissions')
-  // @Permissions('app_aim', 'resource_iam_navigation', '755')
-  // @ApiOperation({
-  //   summary: 'Obsoleto: asignaciones de navegación administradas por rol',
-  // })
-  // @ApiResponse({ status: 410, description: 'Use POST /roles/:id/menus.' })
-  // createMenuPermission() {
-  //   throw new GoneException('MenuPermissions fue reemplazado por RoleMenus en /roles/:id/menus');
-  // }
-
-  // @Get('menu-items/:id/permissions')
-  // @Permissions('app_aim', 'resource_iam_navigation', '444')
-  // @ApiOperation({
-  //   summary: 'Obsoleto: no hay permisos asociados a Menu Item para navegación',
-  // })
-  // @ApiResponse({ status: 410, description: 'Use GET /roles/:id/menus.' })
-  // @ApiParam({ name: 'id', description: 'UUID del Menu Item' })
-  // findMenuItemPermissions() {
-  //   throw new GoneException('Consulte las asignaciones mediante GET /roles/:id/menus');
-  // }
-
   @Get('menus/:id/items')
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Listar items del menú',
+    description:
+      'Cada Menu Item incluye internal_name_item y external_name_item para distinguir sus nombres de los del menú.',
   })
   @ApiResponse({ status: 200, type: [MenuItemWithNamesResponseDto] })
   findMenuItems(
