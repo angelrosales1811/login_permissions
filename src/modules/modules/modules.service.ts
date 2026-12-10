@@ -232,7 +232,10 @@ export class ModulesService {
     return updated;
   }
 
-  async getModuleResources(moduleId: string, query?: CatalogFilterDto): Promise<ModuleResource[]> {
+  async getModuleResources(
+    moduleId: string,
+    query?: CatalogFilterDto
+  ): Promise<Array<ModuleResource & Pick<Resource, 'internal_name' | 'external_name'>>> {
     await this.findOne(moduleId);
 
     const where: {
@@ -246,8 +249,29 @@ export class ModulesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.moduleResourceRepository.find({
+    const moduleResources = await this.moduleResourceRepository.find({
       where,
+    });
+    if (!moduleResources.length) {
+      return [];
+    }
+
+    const resources = await this.resourceRepository.find({
+      where: { id: In([...new Set(moduleResources.map((item) => item.resource_id))]) },
+    });
+    const resourcesById = new Map(resources.map((resource) => [resource.id, resource]));
+
+    return moduleResources.map((moduleResource) => {
+      const resource = resourcesById.get(moduleResource.resource_id);
+      if (!resource) {
+        throw new NotFoundException(`Resource ${moduleResource.resource_id} not found`);
+      }
+
+      return {
+        ...moduleResource,
+        internal_name: resource.internal_name,
+        external_name: resource.external_name,
+      };
     });
   }
 

@@ -52,6 +52,31 @@ describe('ModulesService relationship lifecycle', () => {
     service = app.get(ModulesService);
   });
 
+  it('adds resource names to module-resource assignments', async () => {
+    const relation = Object.assign(new ModuleResource(), {
+      id: 'relation-id',
+      module_id: 'module-id',
+      resource_id: 'resource-id',
+      active: true,
+    });
+    moduleResourceRepository.find.mockResolvedValue([relation]);
+    resourceRepository.find.mockResolvedValue([
+      {
+        id: 'resource-id',
+        internal_name: 'resource_iam_users',
+        external_name: 'Usuarios',
+      },
+    ]);
+
+    await expect(service.getModuleResources('module-id')).resolves.toEqual([
+      {
+        ...relation,
+        internal_name: 'resource_iam_users',
+        external_name: 'Usuarios',
+      },
+    ]);
+  });
+
   it('soft-deactivates only resources omitted from a replacement', async () => {
     const removed = Object.assign(new ModuleResource(), {
       id: 'removed-link',

@@ -19,7 +19,7 @@ import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { AUDIT_MODULES } from '../../common/constants/audit-modules.constant';
 
-import { In, Repository } from 'typeorm';
+import { FindOperator, FindOptionsWhere, ILike, In, Repository } from 'typeorm';
 
 import { Module } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -34,6 +34,7 @@ import { MenuResponseDto } from './dto/menu-response.dto';
 import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
 import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
+import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
 
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
@@ -498,6 +499,31 @@ export class NavigationService {
     return item;
   }
 
+  async findAllMenuItems(query?: MenuItemFilterDto): Promise<MenuItemEntity[]> {
+    const where: FindOptionsWhere<MenuItemEntity> = {
+      ...(query?.applicationId ? { applicationId: query.applicationId } : {}),
+      ...(!query?.includeInactive ? { active: query?.active ?? true } : {}),
+    };
+    const conditions: FindOptionsWhere<MenuItemEntity>[] = query?.search
+      ? [
+          { ...where, internalName: this.toMenuItemSearchPattern(query.search) },
+          { ...where, externalName: this.toMenuItemSearchPattern(query.search) },
+        ]
+      : [where];
+
+    return this.menuItemRepository.find({
+      where: conditions,
+      order: {
+        internalName: 'ASC',
+      },
+    });
+  }
+
+  private toMenuItemSearchPattern(search: string): FindOperator<string> {
+    const escaped = search.replace(/[\\%_]/g, '\\$&');
+    return ILike(`%${escaped}%`);
+  }
+
   async updateMenu(id: string, dto: UpdateMenuDto): Promise<Menu> {
     const menu = await this.findMenuById(id);
 
@@ -661,7 +687,9 @@ export class NavigationService {
     return saved;
   }
 
-  async findMenuItems(menuId: string): Promise<MenuItemEntity[]> {
+  async findMenuItems(
+    menuId: string
+  ): Promise<Array<MenuItemEntity & { internal_name: string; external_name: string }>> {
     const menu = await this.findMenuById(menuId);
     const relations = await this.menuMenuItemRepository.find({
       where: {
@@ -682,7 +710,7 @@ export class NavigationService {
       },
     });
     const itemById = new Map(items.map((item) => [item.id, item]));
-    const menuItems: MenuItemEntity[] = [];
+    const menuItems: Array<MenuItemEntity & { internal_name: string; external_name: string }> = [];
     for (const relation of relations) {
       if (relation.applicationId !== menu.applicationId) {
         continue;
@@ -690,7 +718,11 @@ export class NavigationService {
 
       const item = itemById.get(relation.menuItemId);
       if (item && item.applicationId === relation.applicationId) {
-        menuItems.push(item);
+        menuItems.push({
+          ...item,
+          internal_name: item.internalName,
+          external_name: item.externalName,
+        });
       }
     }
 

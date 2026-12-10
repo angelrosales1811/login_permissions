@@ -6,7 +6,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UserProfile } from './entities/user-profile.entity';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { FindOperator, FindOptionsWhere, ILike, In, Repository } from 'typeorm';
 import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { AUDIT_ENTITIES } from '../../common/constants/audit-entities.constant';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
@@ -30,6 +30,7 @@ import { RolePermission } from '../roles/entities/role-permission.entity';
 import { Role } from '../roles/entities/role.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 import { UserRolesFilterDto } from './dto/user-roles-filter.dto';
+import { UserFilterDto } from './dto/user-filter.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRolesDto } from './dto/update-user-roles.dto';
 import { TreeSnapshotService } from './tree-snapshot.service';
@@ -144,8 +145,28 @@ export class UsersService {
     return 'This action adds a new user';
   }
 
-  findAll() {
-    return `This action returns all users`;
+  async findAll(query?: UserFilterDto): Promise<UserProfile[]> {
+    const where: FindOptionsWhere<UserProfile> = {
+      ...(!query?.includeInactive ? { active: query?.active ?? true } : {}),
+    };
+    const conditions: FindOptionsWhere<UserProfile>[] = query?.search
+      ? [
+          { ...where, email: this.toUserSearchPattern(query.search) },
+          { ...where, full_name: this.toUserSearchPattern(query.search) },
+        ]
+      : [where];
+
+    return this.userProfileRepository.find({
+      where: conditions,
+      order: {
+        email: 'ASC',
+      },
+    });
+  }
+
+  private toUserSearchPattern(search: string): FindOperator<string> {
+    const escaped = search.replace(/[\\%_]/g, '\\$&');
+    return ILike(`%${escaped}%`);
   }
 
   private async findProfileOrThrow(id: string): Promise<UserProfile> {
@@ -170,7 +191,10 @@ export class UsersService {
     };
   }
 
-  async getUserRoles(userId: string, query?: UserRolesFilterDto): Promise<UserRole[]> {
+  async getUserRoles(
+    userId: string,
+    query?: UserRolesFilterDto
+  ): Promise<Array<UserRole & Pick<Role, 'internal_name' | 'external_name'>>> {
     const where: FindOptionsWhere<UserRole> = {
       user_id: userId,
     };
@@ -189,8 +213,29 @@ export class UsersService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.userRoleRepository.find({
+    const userRoles = await this.userRoleRepository.find({
       where,
+    });
+    if (!userRoles.length) {
+      return [];
+    }
+
+    const roles = await this.roleRepository.find({
+      where: { id: In([...new Set(userRoles.map((userRole) => userRole.role_id))]) },
+    });
+    const rolesById = new Map(roles.map((role) => [role.id, role]));
+
+    return userRoles.map((userRole) => {
+      const role = rolesById.get(userRole.role_id);
+      if (!role) {
+        throw new NotFoundException(`Role ${userRole.role_id} not found`);
+      }
+
+      return {
+        ...userRole,
+        internal_name: role.internal_name,
+        external_name: role.external_name,
+      };
     });
   }
 

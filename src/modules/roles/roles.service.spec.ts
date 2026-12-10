@@ -16,7 +16,7 @@ import { UserRole } from './entities/user-role.entity';
 import { RoleMenu } from './entities/role-menu.entity';
 import { Menu } from '../navigation/entities/menu.entity';
 import { RolesService } from './roles.service';
-import { QueryFailedError } from 'typeorm';
+import { In, QueryFailedError } from 'typeorm';
 
 describe('RolesService relationship lifecycle', () => {
   let service: RolesService;
@@ -126,6 +126,94 @@ describe('RolesService relationship lifecycle', () => {
       ],
     }).compile();
     service = app.get(RolesService);
+  });
+
+  it('adds module names to role-module assignments', async () => {
+    const relation = Object.assign(new RoleModule(), {
+      id: 'relation-id',
+      role_id: 'role-id',
+      module_id: 'module-id',
+      active: true,
+    });
+    roleModuleRepository.find.mockResolvedValue([relation]);
+    moduleRepository.find.mockResolvedValue([
+      {
+        id: 'module-id',
+        internal_name: 'IAM_USERS',
+        external_name: 'Usuarios',
+      },
+    ]);
+
+    await expect(service.getRoleModules('role-id')).resolves.toEqual([
+      {
+        ...relation,
+        internal_name: 'IAM_USERS',
+        external_name: 'Usuarios',
+      },
+    ]);
+    expect(moduleRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['module-id']) },
+    });
+  });
+
+  it('adds resource and permission labels to role-permission assignments', async () => {
+    const relation = Object.assign(new RolePermission(), {
+      id: 'relation-id',
+      role_id: 'role-id',
+      resource_id: 'resource-id',
+      permission_id: 'permission-id',
+      active: true,
+    });
+    rolePermissionRepository.find.mockResolvedValue([relation]);
+    resourceRepository.find.mockResolvedValue([
+      {
+        id: 'resource-id',
+        internal_name: 'resource_iam_users',
+        external_name: 'Usuarios',
+      },
+    ]);
+    permissionRepository.find.mockResolvedValue([
+      {
+        id: 'permission-id',
+        internal_name: 'READ',
+        permission_code: '444',
+      },
+    ]);
+
+    await expect(service.getRolePermissions('role-id')).resolves.toEqual([
+      {
+        ...relation,
+        resource_internal_name: 'resource_iam_users',
+        resource_external_name: 'Usuarios',
+        permission_internal_name: 'READ',
+        permission_code: '444',
+      },
+    ]);
+  });
+
+  it('adds menu names to role-menu assignments', async () => {
+    const relation = Object.assign(new RoleMenu(), {
+      id: 'relation-id',
+      role_id: 'role-id',
+      menu_id: 'menu-id',
+      active: true,
+    });
+    roleMenuRepository.find.mockResolvedValue([relation]);
+    menuRepository.find.mockResolvedValue([
+      {
+        id: 'menu-id',
+        internalName: 'IAM',
+        externalName: 'Administración',
+      },
+    ]);
+
+    await expect(service.getRoleMenus('role-id')).resolves.toEqual([
+      {
+        ...relation,
+        internal_name: 'IAM',
+        external_name: 'Administración',
+      },
+    ]);
   });
 
   it('creates a role for an existing active application', async () => {

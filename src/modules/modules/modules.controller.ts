@@ -216,6 +216,11 @@ export class ModulesController {
     name: 'includeInactive',
     required: false,
   })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Recursos obtenidos correctamente; cada asignación incluye internal_name y external_name del recurso.',
+  })
   @Permissions('app_aim', 'resource_iam_modules', '444')
   getModuleResources(@Param('id') id: string, @Query() query: CatalogFilterDto) {
     return this.modulesService.getModuleResources(id, query);

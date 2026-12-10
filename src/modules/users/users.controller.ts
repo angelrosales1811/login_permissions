@@ -42,6 +42,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { AssignUserRoleDto } from './dto/assign-user-role.dto';
 import { UpdateUserRoleStatusDto } from './dto/update-user-role-status.dto';
 import { UserRolesFilterDto } from './dto/user-roles-filter.dto';
+import { UserFilterDto } from './dto/user-filter.dto';
 
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { NavigationService } from '../navigation/navigation.service';
@@ -109,6 +110,15 @@ export class UsersController {
     description: `
     Obtiene el listado de usuarios registrados.
 
+    Por defecto retorna únicamente usuarios activos.
+
+    Filtros disponibles:
+
+    GET ?active=true
+    GET ?active=false
+    GET ?includeInactive=true
+    GET ?search=<correo o nombre>
+
     Utilizado para:
 
     - Administración IAM
@@ -123,15 +133,23 @@ export class UsersController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Listado de usuarios obtenido correctamente',
+    description:
+      'Listado de usuarios obtenido correctamente. Cada registro incluye todas las columnas de user_profiles.',
+  })
+  @ApiQuery({ name: 'active', required: false, example: false })
+  @ApiQuery({ name: 'includeInactive', required: false, example: true })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    example: 'usuario@example.com',
   })
   @ApiResponse({
     status: 403,
     description: 'Permisos insuficientes',
   })
   @Permissions('app_aim', 'resource_iam_users', '444')
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() query: UserFilterDto) {
+    return this.usersService.findAll(query);
   }
 
   @Get(':id')
@@ -159,6 +177,8 @@ export class UsersController {
             user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
             role_id: '676ba779-7c0e-406e-bfbf-ddacee9a769c',
             active: true,
+            internal_name: 'IAM_ADMIN',
+            external_name: 'Administrador',
           },
         ],
       },
@@ -348,6 +368,8 @@ export class UsersController {
           user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
           role_id: '12a8262a-4a6a-46cd-b602-790b05c7009b',
           active: true,
+          internal_name: 'IAM_AUDITOR',
+          external_name: 'Auditor',
         },
       ],
     },

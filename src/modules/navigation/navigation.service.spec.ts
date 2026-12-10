@@ -75,6 +75,41 @@ describe('NavigationService RoleMenus', () => {
     service = app.get(NavigationService);
   });
 
+  it('lists complete Menu Item records using catalog filters', async () => {
+    const menuItem = Object.assign(new MenuItemEntity(), {
+      id: 'item-id',
+      internalName: 'home',
+      externalName: 'Inicio',
+      active: false,
+      applicationId: 'app-id',
+      created_by: 'creator-id',
+      ip_creation: '127.0.0.1',
+    });
+    let options: unknown;
+    menuItemRepository.find.mockImplementation((findOptions: unknown) => {
+      options = findOptions;
+      return Promise.resolve([menuItem]);
+    });
+
+    await expect(
+      service.findAllMenuItems({
+        applicationId: 'app-id',
+        active: false,
+        search: 'home',
+      })
+    ).resolves.toEqual([menuItem]);
+
+    expect(options).toMatchObject({
+      where: [
+        { applicationId: 'app-id', active: false },
+        { applicationId: 'app-id', active: false },
+      ],
+      order: { internalName: 'ASC' },
+    });
+    expect(options).toHaveProperty('where.0.internalName');
+    expect(options).toHaveProperty('where.1.externalName');
+  });
+
   it('builds a permission-independent menu from all active roles', async () => {
     userRoleRepository.find.mockResolvedValue([
       { role_id: 'role-one', active: true },
@@ -242,7 +277,7 @@ describe('NavigationService RoleMenus', () => {
     });
   });
 
-  it('returns menu items in association order without adding association metadata', async () => {
+  it('returns menu items in association order with their database names', async () => {
     menuRepository.findOne.mockResolvedValue({
       id: 'menu-id',
       applicationId: 'app-id',
@@ -267,20 +302,30 @@ describe('NavigationService RoleMenus', () => {
       {
         id: 'second-item',
         applicationId: 'app-id',
+        internalName: 'second',
         externalName: 'Second',
         active: true,
       },
       {
         id: 'shared-item',
         applicationId: 'app-id',
+        internalName: 'shared',
         externalName: 'Shared',
         active: true,
       },
     ]);
 
     await expect(service.findMenuItems('menu-id')).resolves.toEqual([
-      expect.objectContaining({ id: 'shared-item' }),
-      expect.objectContaining({ id: 'second-item' }),
+      expect.objectContaining({
+        id: 'shared-item',
+        internal_name: 'shared',
+        external_name: 'Shared',
+      }),
+      expect.objectContaining({
+        id: 'second-item',
+        internal_name: 'second',
+        external_name: 'Second',
+      }),
     ]);
     expect(menuMenuItemRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({ order: { displayOrder: 'ASC' } })

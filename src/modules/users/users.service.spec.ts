@@ -23,6 +23,7 @@ import { In } from 'typeorm';
 describe('UsersService individual lifecycle', () => {
   let service: UsersService;
   const userProfileRepository = {
+    find: jest.fn(),
     findOne: jest.fn(),
     save: jest.fn(),
   };
@@ -100,17 +101,25 @@ describe('UsersService individual lifecycle', () => {
       email: 'user@example.com',
       active: true,
     });
-
     const roles = [
       Object.assign(new UserRole(), {
         id: 'assignment-id',
         user_id: user.id,
         role_id: 'role-id',
         active: true,
+        internal_name: 'IAM_ADMIN',
+        external_name: 'Administrador',
       }),
     ];
     userProfileRepository.findOne.mockResolvedValue(user);
     userRoleRepository.find.mockResolvedValue(roles);
+    roleRepository.find.mockResolvedValue([
+      {
+        id: 'role-id',
+        internal_name: 'IAM_ADMIN',
+        external_name: 'Administrador',
+      },
+    ]);
 
     await expect(service.findOne(user.id)).resolves.toEqual({
       ...user,
@@ -122,6 +131,25 @@ describe('UsersService individual lifecycle', () => {
         user_id: user.id,
         active: true,
       },
+    });
+  });
+
+  it('lists all profile columns and defaults to active users', async () => {
+    const profile = Object.assign(new UserProfile(), {
+      id: 'user-id',
+      auth_user_id: 'identity-id',
+      email: 'user@example.com',
+      full_name: 'Example User',
+      active: true,
+      ip_creation: '127.0.0.1',
+    });
+    userProfileRepository.find.mockResolvedValue([profile]);
+
+    await expect(service.findAll()).resolves.toEqual([profile]);
+
+    expect(userProfileRepository.find).toHaveBeenCalledWith({
+      where: [{ active: true }],
+      order: { email: 'ASC' },
     });
   });
 
@@ -140,6 +168,34 @@ describe('UsersService individual lifecycle', () => {
         role_id: In(['role-id']),
         active: true,
       },
+    });
+  });
+
+  it('adds role names to each user-role assignment with one batch lookup', async () => {
+    const assignment = Object.assign(new UserRole(), {
+      id: 'assignment-id',
+      user_id: 'user-id',
+      role_id: 'role-id',
+      active: true,
+    });
+    userRoleRepository.find.mockResolvedValue([assignment]);
+    roleRepository.find.mockResolvedValue([
+      {
+        id: 'role-id',
+        internal_name: 'IAM_ADMIN',
+        external_name: 'Administrador',
+      },
+    ]);
+
+    await expect(service.getUserRoles('user-id')).resolves.toEqual([
+      {
+        ...assignment,
+        internal_name: 'IAM_ADMIN',
+        external_name: 'Administrador',
+      },
+    ]);
+    expect(roleRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['role-id']) },
     });
   });
 

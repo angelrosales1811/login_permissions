@@ -340,6 +340,21 @@ export class RolesController {
   @ApiResponse({
     status: 200,
     description: 'Permisos obtenidos correctamente',
+    schema: {
+      example: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          role_id: '550e8400-e29b-41d4-a716-446655440001',
+          resource_id: '550e8400-e29b-41d4-a716-446655440002',
+          permission_id: '550e8400-e29b-41d4-a716-446655440003',
+          active: true,
+          resource_internal_name: 'resource_iam_users',
+          resource_external_name: 'Usuarios',
+          permission_internal_name: 'READ',
+          permission_code: '444',
+        },
+      ],
+    },
   })
   @Permissions('app_aim', 'resource_iam_roles', '444')
   @ApiQuery({
@@ -350,10 +365,7 @@ export class RolesController {
     name: 'includeInactive',
     required: false,
   })
-  getRolePermissions(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: CatalogFilterDto
-  ) {
+  getRolePermissions(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRolePermissions(id, query);
   }
 
@@ -363,7 +375,9 @@ export class RolesController {
   @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
   @ApiQuery({ name: 'active', required: false })
   @ApiQuery({ name: 'includeInactive', required: false })
-  @ApiOkResponse({ description: 'Asignaciones de menú del rol.' })
+  @ApiOkResponse({
+    description: 'Asignaciones de menú del rol, incluyendo internal_name y external_name del menú.',
+  })
   getRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleMenus(id, query);
   }
@@ -551,6 +565,8 @@ export class RolesController {
 
       GET ?includeInactive=true
       Retorna activas e inactivas.
+
+      Cada asignación incluye internal_name y external_name del módulo.
       `,
   })
   @ApiParam({
@@ -562,7 +578,8 @@ export class RolesController {
   @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
   @ApiResponse({
     status: 200,
-    description: 'Módulos obtenidos correctamente',
+    description:
+      'Módulos obtenidos correctamente; cada asignación incluye internal_name y external_name del módulo.',
   })
   @Permissions('app_aim', 'resource_iam_roles', '444')
   @ApiQuery({

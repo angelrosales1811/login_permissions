@@ -45,7 +45,9 @@ import { UpdateMenuMenuItemDto } from './dto/update-menu-menu-item.dto';
 import { UpdateMenuMenuItemStatusDto } from './dto/update-menu-menu-item-status.dto';
 import { ReplaceMenuMenuItemsDto } from './dto/replace-menu-menu-items.dto';
 import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
+import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
 import { MenuItemResponseDto } from './dto/menu-item-response.dto';
+import { MenuItemWithNamesResponseDto } from './dto/menu-item-with-names-response.dto';
 
 @ApiTags('Navigation')
 @Controller('navigation')
@@ -585,12 +587,41 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Listar items del menú',
   })
-  @ApiResponse({ status: 200, type: [MenuItemResponseDto] })
+  @ApiResponse({ status: 200, type: [MenuItemWithNamesResponseDto] })
   findMenuItems(
     @Param('id', ParseUUIDPipe)
     id: string
   ) {
     return this.navigationService.findMenuItems(id);
+  }
+
+  @Get('menu-items')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
+  @ApiOperation({
+    summary: 'Listar Menu Items',
+    description: `
+      Por defecto retorna únicamente registros activos.
+
+      Filtros disponibles:
+      - active=true: retorna activos.
+      - active=false: retorna inactivos.
+      - includeInactive=true: retorna activos e inactivos.
+      - applicationId: filtra por aplicación.
+      - search: busca por nombre interno o visible.
+    `,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Listado completo de Menu Items obtenido correctamente.',
+    type: MenuItemResponseDto,
+    isArray: true,
+  })
+  @ApiQuery({ name: 'applicationId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'active', required: false, example: false })
+  @ApiQuery({ name: 'includeInactive', required: false, example: true })
+  @ApiQuery({ name: 'search', required: false, example: 'inicio' })
+  findAllMenuItems(@Query() query: MenuItemFilterDto) {
+    return this.navigationService.findAllMenuItems(query);
   }
 
   @Get('menu-items/:id')

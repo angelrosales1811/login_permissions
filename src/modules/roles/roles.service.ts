@@ -404,7 +404,19 @@ export class RolesService {
     return updated;
   }
 
-  async getRolePermissions(roleId: string, query?: CatalogFilterDto): Promise<RolePermission[]> {
+  async getRolePermissions(
+    roleId: string,
+    query?: CatalogFilterDto
+  ): Promise<
+    Array<
+      RolePermission & {
+        resource_internal_name: string;
+        resource_external_name: string;
+        permission_internal_name: string;
+        permission_code: string;
+      }
+    >
+  > {
     await this.findOne(roleId);
 
     const where: {
@@ -418,12 +430,55 @@ export class RolesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.rolePermissionRepository.find({
+    const rolePermissions = await this.rolePermissionRepository.find({
       where,
+    });
+    if (!rolePermissions.length) {
+      return [];
+    }
+
+    const [resources, permissions] = await Promise.all([
+      this.resourceRepository.find({
+        where: { id: In([...new Set(rolePermissions.map((item) => item.resource_id))]) },
+      }),
+      this.permissionRepository.find({
+        where: { id: In([...new Set(rolePermissions.map((item) => item.permission_id))]) },
+      }),
+    ]);
+    const resourcesById = new Map(resources.map((resource) => [resource.id, resource]));
+    const permissionsById = new Map(permissions.map((permission) => [permission.id, permission]));
+
+    return rolePermissions.map((rolePermission) => {
+      const resource = resourcesById.get(rolePermission.resource_id);
+      if (!resource) {
+        throw new NotFoundException(`Resource ${rolePermission.resource_id} not found`);
+      }
+      const permission = permissionsById.get(rolePermission.permission_id);
+      if (!permission) {
+        throw new NotFoundException(`Permission ${rolePermission.permission_id} not found`);
+      }
+
+      return {
+        ...rolePermission,
+        resource_internal_name: resource.internal_name,
+        resource_external_name: resource.external_name,
+        permission_internal_name: permission.internal_name,
+        permission_code: permission.permission_code,
+      };
     });
   }
 
-  async getRoleMenus(roleId: string, query?: CatalogFilterDto): Promise<RoleMenu[]> {
+  async getRoleMenus(
+    roleId: string,
+    query?: CatalogFilterDto
+  ): Promise<
+    Array<
+      RoleMenu & {
+        internal_name: string;
+        external_name: string;
+      }
+    >
+  > {
     await this.findOne(roleId);
 
     const where: { role_id: string; active?: boolean } = { role_id: roleId };
@@ -431,7 +486,28 @@ export class RolesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.roleMenuRepository.find({ where });
+    const roleMenus = await this.roleMenuRepository.find({ where });
+    if (!roleMenus.length) {
+      return [];
+    }
+
+    const menus = await this.menuRepository.find({
+      where: { id: In([...new Set(roleMenus.map((roleMenu) => roleMenu.menu_id))]) },
+    });
+    const menusById = new Map(menus.map((menu) => [menu.id, menu]));
+
+    return roleMenus.map((roleMenu) => {
+      const menu = menusById.get(roleMenu.menu_id);
+      if (!menu) {
+        throw new NotFoundException(`Menu ${roleMenu.menu_id} not found`);
+      }
+
+      return {
+        ...roleMenu,
+        internal_name: menu.internalName,
+        external_name: menu.externalName,
+      };
+    });
   }
 
   async assignRoleMenu(roleId: string, dto: AssignRoleMenuDto): Promise<RoleMenu> {
@@ -1121,7 +1197,10 @@ export class RolesService {
     return impact;
   }
 
-  async getRoleModules(roleId: string, query?: CatalogFilterDto): Promise<RoleModule[]> {
+  async getRoleModules(
+    roleId: string,
+    query?: CatalogFilterDto
+  ): Promise<Array<RoleModule & Pick<ModuleEntity, 'internal_name' | 'external_name'>>> {
     await this.findOne(roleId);
 
     const where: {
@@ -1135,8 +1214,29 @@ export class RolesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.roleModuleRepository.find({
+    const roleModules = await this.roleModuleRepository.find({
       where,
+    });
+    if (!roleModules.length) {
+      return [];
+    }
+
+    const modules = await this.moduleRepository.find({
+      where: { id: In([...new Set(roleModules.map((roleModule) => roleModule.module_id))]) },
+    });
+    const modulesById = new Map(modules.map((module) => [module.id, module]));
+
+    return roleModules.map((roleModule) => {
+      const module = modulesById.get(roleModule.module_id);
+      if (!module) {
+        throw new NotFoundException(`Module ${roleModule.module_id} not found`);
+      }
+
+      return {
+        ...roleModule,
+        internal_name: module.internal_name,
+        external_name: module.external_name,
+      };
     });
   }
 
