@@ -41,6 +41,10 @@ import { UserRole } from '../roles/entities/user-role.entity';
 
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 import { MenuMenuItemsService } from './menu-menu-items.service';
+import {
+  HomologatedNamedEntity,
+  toHomologatedNamedEntity,
+} from '../../common/mappers/homologated-name.mapper';
 
 export interface MenuAccessAuditContext {
   moduleIds: string[];
@@ -297,8 +301,8 @@ export class NavigationService {
       totalModules: modules.length,
       modules: modules.map((module) => ({
         id: module.id,
-        internalName: module.internal_name,
-        externalName: module.external_name,
+        internal_name: module.internal_name,
+        nombre: module.external_name,
         applicationId: module.application_id,
       })),
     };
@@ -373,8 +377,8 @@ export class NavigationService {
     });
     if (format === 'json') {
       return {
-        menus,
-        menuItems: items,
+        menus: menus.map((menu) => toHomologatedNamedEntity(menu)),
+        menuItems: items.map((item) => toHomologatedNamedEntity(item)),
         menuItemAssociations,
         roleMenus,
       };
@@ -399,7 +403,7 @@ export class NavigationService {
     return menus.length > 0;
   }
 
-  async createMenu(dto: CreateMenuDto): Promise<Menu> {
+  async createMenu(dto: CreateMenuDto) {
     const exists = await this.menuRepository.findOne({
       where: {
         internalName: dto.internal_name,
@@ -450,10 +454,10 @@ export class NavigationService {
       newValues: { ...saved },
     });
 
-    return saved;
+    return toHomologatedNamedEntity(saved);
   }
 
-  async findMenus(query?: CatalogFilterDto): Promise<Menu[]> {
+  async findMenus(query?: CatalogFilterDto) {
     let where = {};
 
     if (!query?.includeInactive) {
@@ -467,15 +471,16 @@ export class NavigationService {
             };
     }
 
-    return this.menuRepository.find({
+    const menus = await this.menuRepository.find({
       where,
       order: {
         displayOrder: 'ASC',
       },
     });
+    return menus.map((menu) => toHomologatedNamedEntity(menu));
   }
 
-  async findMenuById(id: string): Promise<Menu> {
+  private async getMenuEntityById(id: string): Promise<Menu> {
     const menu = await this.menuRepository.findOne({
       where: { id },
     });
@@ -487,7 +492,11 @@ export class NavigationService {
     return menu;
   }
 
-  async findMenuItemById(id: string): Promise<MenuItemEntity> {
+  async findMenuById(id: string) {
+    return toHomologatedNamedEntity(await this.getMenuEntityById(id));
+  }
+
+  private async getMenuItemEntityById(id: string): Promise<MenuItemEntity> {
     const item = await this.menuItemRepository.findOne({
       where: { id },
     });
@@ -499,7 +508,11 @@ export class NavigationService {
     return item;
   }
 
-  async findAllMenuItems(query?: MenuItemFilterDto): Promise<MenuItemEntity[]> {
+  async findMenuItemById(id: string) {
+    return toHomologatedNamedEntity(await this.getMenuItemEntityById(id));
+  }
+
+  async findAllMenuItems(query?: MenuItemFilterDto) {
     const where: FindOptionsWhere<MenuItemEntity> = {
       ...(query?.applicationId ? { applicationId: query.applicationId } : {}),
       ...(!query?.includeInactive ? { active: query?.active ?? true } : {}),
@@ -511,12 +524,13 @@ export class NavigationService {
         ]
       : [where];
 
-    return this.menuItemRepository.find({
+    const items = await this.menuItemRepository.find({
       where: conditions,
       order: {
         internalName: 'ASC',
       },
     });
+    return items.map((item) => toHomologatedNamedEntity(item));
   }
 
   private toMenuItemSearchPattern(search: string): FindOperator<string> {
@@ -524,8 +538,8 @@ export class NavigationService {
     return ILike(`%${escaped}%`);
   }
 
-  async updateMenu(id: string, dto: UpdateMenuDto): Promise<Menu> {
-    const menu = await this.findMenuById(id);
+  async updateMenu(id: string, dto: UpdateMenuDto) {
+    const menu = await this.getMenuEntityById(id);
 
     const oldValues = {
       ...menu,
@@ -588,11 +602,11 @@ export class NavigationService {
       },
     });
 
-    return updated;
+    return toHomologatedNamedEntity(updated);
   }
 
-  async updateMenuStatus(id: string, active: boolean): Promise<Menu> {
-    const menu = await this.findMenuById(id);
+  async updateMenuStatus(id: string, active: boolean) {
+    const menu = await this.getMenuEntityById(id);
 
     const previousActive = menu.active;
 
@@ -630,10 +644,10 @@ export class NavigationService {
       },
     });
 
-    return updated;
+    return toHomologatedNamedEntity(updated);
   }
 
-  async createMenuItem(dto: CreateMenuItemDto): Promise<MenuItemEntity> {
+  async createMenuItem(dto: CreateMenuItemDto) {
     const module = await this.moduleRepository.findOne({
       where: {
         id: dto.module_id,
@@ -684,13 +698,13 @@ export class NavigationService {
       newValues: { ...saved },
     });
 
-    return saved;
+    return toHomologatedNamedEntity(saved);
   }
 
   async findMenuItems(
     menuId: string
-  ): Promise<Array<MenuItemEntity & { internal_name_item: string; external_name_item: string }>> {
-    const menu = await this.findMenuById(menuId);
+  ) {
+    const menu = await this.getMenuEntityById(menuId);
     const relations = await this.menuMenuItemRepository.find({
       where: {
         menuId,
@@ -711,7 +725,7 @@ export class NavigationService {
     });
     const itemById = new Map(items.map((item) => [item.id, item]));
     const menuItems: Array<
-      MenuItemEntity & { internal_name_item: string; external_name_item: string }
+      HomologatedNamedEntity<Omit<MenuItemEntity, 'id' | 'internalName' | 'externalName'>>
     > = [];
     for (const relation of relations) {
       if (relation.applicationId !== menu.applicationId) {
@@ -720,19 +734,15 @@ export class NavigationService {
 
       const item = itemById.get(relation.menuItemId);
       if (item && item.applicationId === relation.applicationId) {
-        menuItems.push({
-          ...item,
-          internal_name_item: item.internalName,
-          external_name_item: item.externalName,
-        });
+        menuItems.push(toHomologatedNamedEntity(item));
       }
     }
 
     return menuItems;
   }
 
-  async updateMenuItem(id: string, dto: UpdateMenuItemDto): Promise<MenuItemEntity> {
-    const menuItem = await this.findMenuItemById(id);
+  async updateMenuItem(id: string, dto: UpdateMenuItemDto) {
+    const menuItem = await this.getMenuItemEntityById(id);
     const oldValues = { ...menuItem };
     const targetApplicationId = dto.application_id ?? menuItem.applicationId;
     const targetModuleId = dto.module_id ?? menuItem.moduleId;
@@ -800,7 +810,7 @@ export class NavigationService {
       newValues: { ...updated },
     });
 
-    return updated;
+    return toHomologatedNamedEntity(updated);
   }
 
   async reorderMenuItem(
@@ -813,8 +823,8 @@ export class NavigationService {
     });
   }
 
-  async updateMenuItemStatus(id: string, active: boolean): Promise<MenuItemEntity> {
-    const menuItem = await this.findMenuItemById(id);
+  async updateMenuItemStatus(id: string, active: boolean) {
+    const menuItem = await this.getMenuItemEntityById(id);
 
     const previousActive = menuItem.active;
 
@@ -861,6 +871,6 @@ export class NavigationService {
       },
     });
 
-    return updated;
+    return toHomologatedNamedEntity(updated);
   }
 }

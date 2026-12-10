@@ -5,10 +5,10 @@ export class MenuCRUDResponseDto {
   id!: string;
 
   @ApiProperty()
-  internalName!: string;
+  internal_name!: string;
 
   @ApiProperty()
-  externalName!: string;
+  nombre!: string;
 
   @ApiProperty()
   icon?: string;

@@ -338,13 +338,13 @@ export class NavigationController {
         modules: [
           {
             id: 'a1111111-1111-1111-1111-111111111111',
-            internalName: 'USERS',
-            externalName: 'Usuarios',
+            internal_name: 'USERS',
+            nombre: 'Usuarios',
           },
           {
             id: 'b2222222-2222-2222-2222-222222222222',
-            internalName: 'ROLES',
-            externalName: 'Roles',
+            internal_name: 'ROLES',
+            nombre: 'Roles',
           },
         ],
       },
@@ -537,8 +537,8 @@ export class NavigationController {
     type: MenuItemResponseDto,
     example: {
       id: '550e8400-e29b-41d4-a716-446655440001',
-      internalName: 'menu_item_portfolio_e_home',
-      externalName: 'Inicio',
+      internal_name: 'menu_item_portfolio_e_home',
+      nombre: 'Inicio',
       route: '/',
       icon: 'home',
       active: true,
@@ -566,7 +566,7 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Listar items del menú',
     description:
-      'Cada Menu Item incluye internal_name_item y external_name_item para distinguir sus nombres de los del menú.',
+      'Cada Menu Item incluye id, internal_name y nombre como contrato homologado.',
   })
   @ApiResponse({ status: 200, type: [MenuItemWithNamesResponseDto] })
   findMenuItems(

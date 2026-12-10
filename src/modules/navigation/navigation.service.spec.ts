@@ -97,7 +97,13 @@ describe('NavigationService RoleMenus', () => {
         active: false,
         search: 'home',
       })
-    ).resolves.toEqual([menuItem]);
+    ).resolves.toEqual([
+      expect.objectContaining({
+        id: 'item-id',
+        internal_name: 'home',
+        nombre: 'Inicio',
+      }),
+    ]);
 
     expect(options).toMatchObject({
       where: [
@@ -319,17 +325,19 @@ describe('NavigationService RoleMenus', () => {
     expect(response).toEqual([
       expect.objectContaining({
         id: 'shared-item',
-        internal_name_item: 'shared',
-        external_name_item: 'Shared',
+        internal_name: 'shared',
+        nombre: 'Shared',
       }),
       expect.objectContaining({
         id: 'second-item',
-        internal_name_item: 'second',
-        external_name_item: 'Second',
+        internal_name: 'second',
+        nombre: 'Second',
       }),
     ]);
-    expect(response[0]).not.toHaveProperty('internal_name');
-    expect(response[0]).not.toHaveProperty('external_name');
+    expect(response[0]).not.toHaveProperty('internalName');
+    expect(response[0]).not.toHaveProperty('externalName');
+    expect(response[0]).not.toHaveProperty('internal_name_item');
+    expect(response[0]).not.toHaveProperty('external_name_item');
     expect(menuMenuItemRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({ order: { displayOrder: 'ASC' } })
     );

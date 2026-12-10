@@ -5,10 +5,10 @@ export class MenuItemResponseDto {
   id!: string;
 
   @ApiProperty({ maxLength: 100 })
-  internalName!: string;
+  internal_name!: string;
 
   @ApiProperty({ maxLength: 150 })
-  externalName!: string;
+  nombre!: string;
 
   @ApiPropertyOptional({ nullable: true })
   route?: string | null;
