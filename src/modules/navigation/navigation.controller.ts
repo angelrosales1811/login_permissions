@@ -565,15 +565,51 @@ export class NavigationController {
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Listar items del menú',
-    description:
-      'Cada Menu Item incluye id, internal_name y nombre como contrato homologado.',
+    description: `
+    Cada Menu Item incluye id, internal_name y nombre como contrato homologado.
+
+    Por defecto retorna únicamente registros activos.
+
+    Filtros:
+
+    GET ?active=true
+
+    GET ?active=false
+
+    GET ?includeInactive=true
+
+    Utilizado para:
+
+    - Soft Delete
+    - Reactivación
+    - Auditoría
+    - Administración de Navegación
+
+    Permiso requerido:
+
+    IAM / NAVIGATION / 444
+  `,
   })
-  @ApiResponse({ status: 200, type: [MenuItemWithNamesResponseDto] })
+  @ApiResponse({
+    status: 200,
+    description: 'Listado de items del menú obtenido correctamente',
+    type: [MenuItemWithNamesResponseDto],
+  })
+  @ApiQuery({
+    name: 'active',
+    required: false,
+  })
+  @ApiQuery({
+    name: 'includeInactive',
+    required: false,
+  })
   findMenuItems(
     @Param('id', ParseUUIDPipe)
-    id: string
+    id: string,
+    @Query()
+    query: CatalogFilterDto
   ) {
-    return this.navigationService.findMenuItems(id);
+    return this.navigationService.findMenuItems(id, query);
   }
 
   @Get('menu-items')

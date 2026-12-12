@@ -701,14 +701,13 @@ export class NavigationService {
     return toHomologatedNamedEntity(saved);
   }
 
-  async findMenuItems(
-    menuId: string
-  ) {
+  async findMenuItems(menuId: string, query?: CatalogFilterDto) {
     const menu = await this.getMenuEntityById(menuId);
+    const statusFilter = query?.includeInactive ? {} : { active: query?.active ?? true };
     const relations = await this.menuMenuItemRepository.find({
       where: {
         menuId,
-        active: true,
+        ...statusFilter,
       },
       order: { displayOrder: 'ASC' },
     });
@@ -720,7 +719,7 @@ export class NavigationService {
     const items = await this.menuItemRepository.find({
       where: {
         id: In([...new Set(relations.map((relation) => relation.menuItemId))]),
-        active: true,
+        ...statusFilter,
       },
     });
     const itemById = new Map(items.map((item) => [item.id, item]));

@@ -207,7 +207,24 @@ export class PermissionsController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Permiso encontrado',
+    description:
+      'Permiso encontrado. Incluye trazabilidad de auditoría: created_by, created_at, updated_by (null si nunca fue modificado), updated_at, ip_creation e ip_update.',
+    schema: {
+      example: {
+        id: 'c4f1d417-6e45-467e-b022-8c113fa7bbc3',
+        internal_name: 'iam_full_access',
+        external_name: 'Acceso Total',
+        permission_code: '777',
+        description: 'rwx rwx rwx',
+        active: true,
+        created_by: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
+        created_at: '2026-10-15T00:51:55.114Z',
+        updated_by: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
+        updated_at: '2026-10-15T00:51:55.114Z',
+        ip_creation: null,
+        ip_update: null,
+      },
+    },
   })
   @ApiResponse({
     status: 404,

@@ -45,6 +45,12 @@ export class Permission {
   updated_at?: Date;
 
   @Column({
+    type: 'uuid',
+    nullable: true,
+  })
+  updated_by?: string | null;
+
+  @Column({
     nullable: true,
   })
   ip_creation?: string;
