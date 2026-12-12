@@ -568,22 +568,19 @@ export class NavigationController {
     description: `
     Cada Menu Item incluye id, internal_name y nombre como contrato homologado.
 
-    Por defecto retorna únicamente registros activos.
+    Por defecto retorna únicamente asociaciones menú-item activas. El filtro
+    y el campo active de la respuesta corresponden a menu_menu_items.active,
+    independientemente del estado del Menu Item.
 
     Filtros:
 
-    GET ?active=true
+    - active=true: retorna asociaciones activas.
+    - active=false: retorna asociaciones inactivas.
+    - includeInactive=true: retorna ambas (prevalece sobre active).
+    - applicationId: debe coincidir con la aplicación del menú; si no, retorna [].
+    - search: busca por nombre interno o visible.
 
-    GET ?active=false
-
-    GET ?includeInactive=true
-
-    Utilizado para:
-
-    - Soft Delete
-    - Reactivación
-    - Auditoría
-    - Administración de Navegación
+    El orden se mantiene por displayOrder de la relación.
 
     Permiso requerido:
 
@@ -595,19 +592,15 @@ export class NavigationController {
     description: 'Listado de items del menú obtenido correctamente',
     type: [MenuItemWithNamesResponseDto],
   })
-  @ApiQuery({
-    name: 'active',
-    required: false,
-  })
-  @ApiQuery({
-    name: 'includeInactive',
-    required: false,
-  })
+  @ApiQuery({ name: 'applicationId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'active', required: false, example: false })
+  @ApiQuery({ name: 'includeInactive', required: false, example: true })
+  @ApiQuery({ name: 'search', required: false, example: 'inicio' })
   findMenuItems(
     @Param('id', ParseUUIDPipe)
     id: string,
     @Query()
-    query: CatalogFilterDto
+    query: MenuItemFilterDto
   ) {
     return this.navigationService.findMenuItems(id, query);
   }

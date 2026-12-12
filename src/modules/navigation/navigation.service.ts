@@ -701,13 +701,16 @@ export class NavigationService {
     return toHomologatedNamedEntity(saved);
   }
 
-  async findMenuItems(menuId: string, query?: CatalogFilterDto) {
+  async findMenuItems(menuId: string, query?: MenuItemFilterDto) {
     const menu = await this.getMenuEntityById(menuId);
-    const statusFilter = query?.includeInactive ? {} : { active: query?.active ?? true };
+    if (query?.applicationId && query.applicationId !== menu.applicationId) {
+      return [];
+    }
+
     const relations = await this.menuMenuItemRepository.find({
       where: {
         menuId,
-        ...statusFilter,
+        ...(!query?.includeInactive ? { active: query?.active ?? true } : {}),
       },
       order: { displayOrder: 'ASC' },
     });
@@ -716,12 +719,16 @@ export class NavigationService {
       return [];
     }
 
-    const items = await this.menuItemRepository.find({
-      where: {
-        id: In([...new Set(relations.map((relation) => relation.menuItemId))]),
-        ...statusFilter,
-      },
-    });
+    const where: FindOptionsWhere<MenuItemEntity> = {
+      id: In([...new Set(relations.map((relation) => relation.menuItemId))]),
+    };
+    const conditions: FindOptionsWhere<MenuItemEntity>[] = query?.search
+      ? [
+          { ...where, internalName: this.toMenuItemSearchPattern(query.search) },
+          { ...where, externalName: this.toMenuItemSearchPattern(query.search) },
+        ]
+      : [where];
+    const items = await this.menuItemRepository.find({ where: conditions });
     const itemById = new Map(items.map((item) => [item.id, item]));
     const menuItems: Array<
       HomologatedNamedEntity<Omit<MenuItemEntity, 'id' | 'internalName' | 'externalName'>>
@@ -733,7 +740,7 @@ export class NavigationService {
 
       const item = itemById.get(relation.menuItemId);
       if (item && item.applicationId === relation.applicationId) {
-        menuItems.push(toHomologatedNamedEntity(item));
+        menuItems.push({ ...toHomologatedNamedEntity(item), active: relation.active });
       }
     }
 

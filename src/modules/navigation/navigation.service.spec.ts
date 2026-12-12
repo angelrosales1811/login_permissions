@@ -343,6 +343,74 @@ describe('NavigationService RoleMenus', () => {
     );
   });
 
+  it.each([
+    ['default', undefined, true, [{ id: 'active-relation', active: true }]],
+    ['active', { active: true }, true, [{ id: 'active-relation', active: true }]],
+    ['inactive', { active: false }, false, [{ id: 'inactive-relation', active: false }]],
+    [
+      'includeInactive takes precedence',
+      { active: false, includeInactive: true },
+      undefined,
+      [
+        { id: 'active-relation', active: true },
+        { id: 'inactive-relation', active: false },
+      ],
+    ],
+  ])('filters and returns association status: %s', async (_label, query, active, expected) => {
+    menuRepository.findOne.mockResolvedValue({ id: 'menu-id', applicationId: 'app-id' });
+    const relations = [
+      { menuItemId: 'active-relation', applicationId: 'app-id', active: true },
+      { menuItemId: 'inactive-relation', applicationId: 'app-id', active: false },
+    ];
+    menuMenuItemRepository.find.mockImplementation(({ where }: { where: { active?: boolean } }) =>
+      Promise.resolve(
+        relations.filter(
+          (relation) => where.active === undefined || relation.active === where.active
+        )
+      )
+    );
+    menuItemRepository.find.mockResolvedValue([
+      { id: 'active-relation', applicationId: 'app-id', active: false },
+      { id: 'inactive-relation', applicationId: 'app-id', active: true },
+    ]);
+
+    await expect(service.findMenuItems('menu-id', query)).resolves.toMatchObject(expected);
+    expect(menuMenuItemRepository.find).toHaveBeenCalledWith({
+      where: active === undefined ? { menuId: 'menu-id' } : { menuId: 'menu-id', active },
+      order: { displayOrder: 'ASC' },
+    });
+    const itemWhere = menuItemRepository.find.mock.calls[0][0].where;
+    expect(itemWhere).toEqual([expect.not.objectContaining({ active: expect.anything() })]);
+  });
+
+  it('keeps name search and application isolation when listing menu associations', async () => {
+    menuRepository.findOne.mockResolvedValue({ id: 'menu-id', applicationId: 'app-id' });
+    menuMenuItemRepository.find.mockResolvedValue([
+      { menuItemId: 'item-id', applicationId: 'app-id', active: false },
+      { menuItemId: 'other-item', applicationId: 'other-app', active: false },
+    ]);
+    menuItemRepository.find.mockResolvedValue([
+      { id: 'item-id', applicationId: 'app-id', active: true },
+      { id: 'other-item', applicationId: 'other-app', active: true },
+    ]);
+
+    await expect(
+      service.findMenuItems('menu-id', { applicationId: 'app-id', active: false, search: 'home' })
+    ).resolves.toMatchObject([{ id: 'item-id', active: false }]);
+    const itemWhere = menuItemRepository.find.mock.calls[0][0].where;
+    expect(itemWhere).toEqual([
+      expect.objectContaining({ internalName: expect.anything() }),
+      expect.objectContaining({ externalName: expect.anything() }),
+    ]);
+    expect(itemWhere[0]).not.toHaveProperty('active');
+    expect(itemWhere[1]).not.toHaveProperty('active');
+
+    await expect(service.findMenuItems('menu-id', { applicationId: 'other-app' })).resolves.toEqual(
+      []
+    );
+    expect(menuMenuItemRepository.find).toHaveBeenCalledTimes(1);
+  });
+
   it('creates a menu item independently from menus and order', async () => {
     const dto = {
       module_id: 'module-id',
