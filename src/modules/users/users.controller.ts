@@ -176,9 +176,9 @@ export class UsersController {
             id: 'e1f5e4e2-1111-2222-3333-444444444444',
             user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
             role_id: '676ba779-7c0e-406e-bfbf-ddacee9a769c',
+            user_name: 'user@example.com',
+            role_name: 'Administrador',
             active: true,
-            internal_name: 'IAM_ADMIN',
-            external_name: 'Administrador',
           },
         ],
       },
@@ -321,6 +321,9 @@ export class UsersController {
 
     public.user_roles
 
+    El campo id es la llave primaria de la asignación; role_id identifica el rol.
+    user_name contiene el correo del usuario y role_name el nombre visible del rol.
+
     Modelo RBAC:
 
     Usuario
@@ -361,15 +364,17 @@ export class UsersController {
           id: 'e1f5e4e2-1111-2222-3333-444444444444',
           user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
           role_id: '676ba779-7c0e-406e-bfbf-ddacee9a769c',
+          user_name: 'user@example.com',
+          role_name: 'Administrador',
           active: true,
         },
         {
           id: 'e1f5e4e2-5555-6666-7777-888888888888',
           user_id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
           role_id: '12a8262a-4a6a-46cd-b602-790b05c7009b',
+          user_name: 'user@example.com',
+          role_name: 'Auditor',
           active: true,
-          internal_name: 'IAM_AUDITOR',
-          external_name: 'Auditor',
         },
       ],
     },

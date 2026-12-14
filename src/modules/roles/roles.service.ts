@@ -59,6 +59,19 @@ import {
 } from '../../common/utils/relationship-diff.util';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
+type RoleModuleWithNames = RoleModule & {
+  role_name: string;
+  module_name: string;
+  application_name: string;
+};
+
+type RolePermissionWithNames = RolePermission & {
+  permission_code: string;
+  resource_name: string;
+  role_name: string;
+  application_name: string;
+};
+
 @Injectable()
 export class RolesService {
   constructor(
@@ -407,17 +420,8 @@ export class RolesService {
   async getRolePermissions(
     roleId: string,
     query?: CatalogFilterDto
-  ): Promise<
-    Array<
-      RolePermission & {
-        resource_internal_name: string;
-        resource_external_name: string;
-        permission_internal_name: string;
-        permission_code: string;
-      }
-    >
-  > {
-    await this.findOne(roleId);
+  ): Promise<RolePermissionWithNames[]> {
+    const role = await this.findOne(roleId);
 
     const where: {
       role_id: string;
@@ -437,48 +441,48 @@ export class RolesService {
       return [];
     }
 
-    const [resources, permissions] = await Promise.all([
-      this.resourceRepository.find({
-        where: { id: In([...new Set(rolePermissions.map((item) => item.resource_id))]) },
-      }),
+    const [permissions, resources, applications] = await Promise.all([
       this.permissionRepository.find({
         where: { id: In([...new Set(rolePermissions.map((item) => item.permission_id))]) },
       }),
+      this.resourceRepository.find({
+        where: { id: In([...new Set(rolePermissions.map((item) => item.resource_id))]) },
+      }),
+      this.applicationRepository.find({
+        where: { id: In([...new Set(rolePermissions.map((item) => item.application_id))]) },
+      }),
     ]);
-    const resourcesById = new Map(resources.map((resource) => [resource.id, resource]));
     const permissionsById = new Map(permissions.map((permission) => [permission.id, permission]));
+    const resourcesById = new Map(resources.map((resource) => [resource.id, resource]));
+    const applicationsById = new Map(
+      applications.map((application) => [application.id, application])
+    );
 
     return rolePermissions.map((rolePermission) => {
-      const resource = resourcesById.get(rolePermission.resource_id);
-      if (!resource) {
-        throw new NotFoundException(`Resource ${rolePermission.resource_id} not found`);
-      }
       const permission = permissionsById.get(rolePermission.permission_id);
       if (!permission) {
         throw new NotFoundException(`Permission ${rolePermission.permission_id} not found`);
       }
+      const resource = resourcesById.get(rolePermission.resource_id);
+      if (!resource) {
+        throw new NotFoundException(`Resource ${rolePermission.resource_id} not found`);
+      }
+      const application = applicationsById.get(rolePermission.application_id);
+      if (!application) {
+        throw new NotFoundException(`Application ${rolePermission.application_id} not found`);
+      }
 
       return {
         ...rolePermission,
-        resource_internal_name: resource.internal_name,
-        resource_external_name: resource.external_name,
-        permission_internal_name: permission.internal_name,
         permission_code: permission.permission_code,
+        resource_name: resource.external_name,
+        role_name: role.external_name,
+        application_name: application.name,
       };
     });
   }
 
-  async getRoleMenus(
-    roleId: string,
-    query?: CatalogFilterDto
-  ): Promise<
-    Array<
-      RoleMenu & {
-        internal_name: string;
-        external_name: string;
-      }
-    >
-  > {
+  async getRoleMenus(roleId: string, query?: CatalogFilterDto): Promise<RoleMenu[]> {
     await this.findOne(roleId);
 
     const where: { role_id: string; active?: boolean } = { role_id: roleId };
@@ -486,28 +490,7 @@ export class RolesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    const roleMenus = await this.roleMenuRepository.find({ where });
-    if (!roleMenus.length) {
-      return [];
-    }
-
-    const menus = await this.menuRepository.find({
-      where: { id: In([...new Set(roleMenus.map((roleMenu) => roleMenu.menu_id))]) },
-    });
-    const menusById = new Map(menus.map((menu) => [menu.id, menu]));
-
-    return roleMenus.map((roleMenu) => {
-      const menu = menusById.get(roleMenu.menu_id);
-      if (!menu) {
-        throw new NotFoundException(`Menu ${roleMenu.menu_id} not found`);
-      }
-
-      return {
-        ...roleMenu,
-        internal_name: menu.internalName,
-        external_name: menu.externalName,
-      };
-    });
+    return this.roleMenuRepository.find({ where });
   }
 
   async assignRoleMenu(roleId: string, dto: AssignRoleMenuDto): Promise<RoleMenu> {
@@ -1197,11 +1180,8 @@ export class RolesService {
     return impact;
   }
 
-  async getRoleModules(
-    roleId: string,
-    query?: CatalogFilterDto
-  ): Promise<Array<RoleModule & Pick<ModuleEntity, 'internal_name' | 'external_name'>>> {
-    await this.findOne(roleId);
+  async getRoleModules(roleId: string, query?: CatalogFilterDto): Promise<RoleModuleWithNames[]> {
+    const role = await this.findOne(roleId);
 
     const where: {
       role_id: string;
@@ -1214,28 +1194,41 @@ export class RolesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    const roleModules = await this.roleModuleRepository.find({
+    const assignments = await this.roleModuleRepository.find({
       where,
     });
-    if (!roleModules.length) {
+    if (!assignments.length) {
       return [];
     }
 
-    const modules = await this.moduleRepository.find({
-      where: { id: In([...new Set(roleModules.map((roleModule) => roleModule.module_id))]) },
-    });
+    const [modules, applications] = await Promise.all([
+      this.moduleRepository.find({
+        where: { id: In([...new Set(assignments.map((assignment) => assignment.module_id))]) },
+      }),
+      this.applicationRepository.find({
+        where: { id: In([...new Set(assignments.map((assignment) => assignment.application_id))]) },
+      }),
+    ]);
     const modulesById = new Map(modules.map((module) => [module.id, module]));
+    const applicationsById = new Map(
+      applications.map((application) => [application.id, application])
+    );
 
-    return roleModules.map((roleModule) => {
-      const module = modulesById.get(roleModule.module_id);
+    return assignments.map((assignment) => {
+      const module = modulesById.get(assignment.module_id);
       if (!module) {
-        throw new NotFoundException(`Module ${roleModule.module_id} not found`);
+        throw new NotFoundException(`Module ${assignment.module_id} not found`);
+      }
+      const application = applicationsById.get(assignment.application_id);
+      if (!application) {
+        throw new NotFoundException(`Application ${assignment.application_id} not found`);
       }
 
       return {
-        ...roleModule,
-        internal_name: module.internal_name,
-        external_name: module.external_name,
+        ...assignment,
+        role_name: role.external_name,
+        module_name: module.external_name,
+        application_name: application.name,
       };
     });
   }

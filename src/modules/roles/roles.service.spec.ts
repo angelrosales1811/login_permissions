@@ -1,5 +1,6 @@
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
@@ -20,7 +21,7 @@ import { In, QueryFailedError } from 'typeorm';
 
 describe('RolesService relationship lifecycle', () => {
   let service: RolesService;
-  const applicationRepository = { findOne: jest.fn() };
+  const applicationRepository = { find: jest.fn(), findOne: jest.fn() };
   const userRoleRepository = {};
   const roleQueryBuilder = {
     where: jest.fn().mockReturnThis(),
@@ -128,50 +129,124 @@ describe('RolesService relationship lifecycle', () => {
     service = app.get(RolesService);
   });
 
-  it('adds module names to role-module assignments', async () => {
+  it('returns assignment ids and names for their linked role, modules and applications', async () => {
     const relation = Object.assign(new RoleModule(), {
       id: 'relation-id',
       role_id: 'role-id',
       module_id: 'module-id',
+      application_id: 'application-id',
       active: true,
     });
-    roleModuleRepository.find.mockResolvedValue([relation]);
+    const secondRelation = Object.assign(new RoleModule(), {
+      id: 'second-relation-id',
+      role_id: 'role-id',
+      module_id: 'second-module-id',
+      application_id: 'second-application-id',
+      active: false,
+    });
+    roleRepository.findOne.mockResolvedValue({
+      id: 'role-id',
+      external_name: 'Administrador',
+    });
+    roleModuleRepository.find.mockResolvedValue([relation, secondRelation]);
     moduleRepository.find.mockResolvedValue([
-      {
-        id: 'module-id',
-        internal_name: 'IAM_USERS',
-        external_name: 'Usuarios',
-      },
+      { id: 'second-module-id', internal_name: 'SECOND', external_name: 'Auditoría' },
+      { id: 'module-id', internal_name: 'USERS', external_name: 'Usuarios' },
+    ]);
+    applicationRepository.find.mockResolvedValue([
+      { id: 'second-application-id', name: 'Segunda aplicación' },
+      { id: 'application-id', name: 'Gestión de accesos' },
     ]);
 
-    await expect(service.getRoleModules('role-id')).resolves.toEqual([
+    await expect(service.getRoleModules('role-id', { includeInactive: true })).resolves.toEqual([
       {
-        ...relation,
-        internal_name: 'IAM_USERS',
-        external_name: 'Usuarios',
+        id: 'relation-id',
+        role_id: 'role-id',
+        module_id: 'module-id',
+        application_id: 'application-id',
+        active: true,
+        role_name: 'Administrador',
+        module_name: 'Usuarios',
+        application_name: 'Gestión de accesos',
+      },
+      {
+        id: 'second-relation-id',
+        role_id: 'role-id',
+        module_id: 'second-module-id',
+        application_id: 'second-application-id',
+        active: false,
+        role_name: 'Administrador',
+        module_name: 'Auditoría',
+        application_name: 'Segunda aplicación',
       },
     ]);
-    expect(moduleRepository.find).toHaveBeenCalledWith({
-      where: { id: In(['module-id']) },
+    expect(roleModuleRepository.find).toHaveBeenCalledWith({
+      where: { role_id: 'role-id' },
     });
+    expect(moduleRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['module-id', 'second-module-id']) },
+    });
+    expect(applicationRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['application-id', 'second-application-id']) },
+    });
+    expect(moduleRepository.find).toHaveBeenCalledTimes(1);
+    expect(applicationRepository.find).toHaveBeenCalledTimes(1);
   });
 
-  it('adds resource and permission labels to role-permission assignments', async () => {
+  it.each([
+    [{ active: false }, { role_id: 'role-id', active: false }],
+    [{ includeInactive: true }, { role_id: 'role-id' }],
+  ])('preserves role-module status filters for %o', async (query, where) => {
+    roleModuleRepository.find.mockResolvedValue([]);
+
+    await expect(service.getRoleModules('role-id', query)).resolves.toEqual([]);
+    expect(roleModuleRepository.find).toHaveBeenCalledWith({ where });
+  });
+
+  it('rejects a missing role before listing its modules', async () => {
+    roleRepository.findOne.mockResolvedValue(null);
+
+    await expect(service.getRoleModules('missing-role')).rejects.toThrow(NotFoundException);
+    expect(roleModuleRepository.find).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['module', [], [{ id: 'application-id', name: 'App' }], 'Module module-id not found'],
+    [
+      'application',
+      [{ id: 'module-id', external_name: 'Usuarios' }],
+      [],
+      'Application application-id not found',
+    ],
+  ])('rejects assignments with a missing %s', async (_label, modules, applications, message) => {
+    roleModuleRepository.find.mockResolvedValue([
+      Object.assign(new RoleModule(), { module_id: 'module-id', application_id: 'application-id' }),
+    ]);
+    moduleRepository.find.mockResolvedValue(modules);
+    applicationRepository.find.mockResolvedValue(applications);
+
+    await expect(service.getRoleModules('role-id')).rejects.toThrow(message);
+  });
+
+  it('returns assignment ids, permission codes and names from the linked records', async () => {
     const relation = Object.assign(new RolePermission(), {
       id: 'relation-id',
       role_id: 'role-id',
       resource_id: 'resource-id',
       permission_id: 'permission-id',
+      application_id: 'application-id',
       active: true,
     });
-    rolePermissionRepository.find.mockResolvedValue([relation]);
-    resourceRepository.find.mockResolvedValue([
-      {
-        id: 'resource-id',
-        internal_name: 'resource_iam_users',
-        external_name: 'Usuarios',
-      },
-    ]);
+    const secondRelation = Object.assign(new RolePermission(), {
+      id: 'second-relation-id',
+      role_id: 'role-id',
+      resource_id: 'second-resource-id',
+      permission_id: 'permission-id',
+      application_id: 'second-application-id',
+      active: false,
+    });
+    roleRepository.findOne.mockResolvedValue({ id: 'role-id', external_name: 'Administrador' });
+    rolePermissionRepository.find.mockResolvedValue([relation, secondRelation]);
     permissionRepository.find.mockResolvedValue([
       {
         id: 'permission-id',
@@ -179,41 +254,154 @@ describe('RolesService relationship lifecycle', () => {
         permission_code: '444',
       },
     ]);
+    resourceRepository.find.mockResolvedValue([
+      { id: 'second-resource-id', internal_name: 'ROLES', external_name: 'Roles' },
+      { id: 'resource-id', internal_name: 'USERS', external_name: 'Usuarios' },
+    ]);
+    applicationRepository.find.mockResolvedValue([
+      { id: 'second-application-id', name: 'Segunda aplicación' },
+      { id: 'application-id', name: 'Gestión de accesos' },
+    ]);
 
-    await expect(service.getRolePermissions('role-id')).resolves.toEqual([
+    await expect(service.getRolePermissions('role-id', { includeInactive: true })).resolves.toEqual([
       {
-        ...relation,
-        resource_internal_name: 'resource_iam_users',
-        resource_external_name: 'Usuarios',
-        permission_internal_name: 'READ',
+        id: 'relation-id',
+        role_id: 'role-id',
+        resource_id: 'resource-id',
+        permission_id: 'permission-id',
+        application_id: 'application-id',
+        active: true,
         permission_code: '444',
+        resource_name: 'Usuarios',
+        role_name: 'Administrador',
+        application_name: 'Gestión de accesos',
+      },
+      {
+        id: 'second-relation-id',
+        role_id: 'role-id',
+        resource_id: 'second-resource-id',
+        permission_id: 'permission-id',
+        application_id: 'second-application-id',
+        active: false,
+        permission_code: '444',
+        resource_name: 'Roles',
+        role_name: 'Administrador',
+        application_name: 'Segunda aplicación',
       },
     ]);
+    expect(rolePermissionRepository.find).toHaveBeenCalledWith({
+      where: { role_id: 'role-id' },
+    });
+    expect(permissionRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['permission-id']) },
+    });
+    expect(resourceRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['resource-id', 'second-resource-id']) },
+    });
+    expect(applicationRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['application-id', 'second-application-id']) },
+    });
+    expect(permissionRepository.find).toHaveBeenCalledTimes(1);
+    expect(resourceRepository.find).toHaveBeenCalledTimes(1);
+    expect(applicationRepository.find).toHaveBeenCalledTimes(1);
   });
 
-  it('adds menu names to role-menu assignments', async () => {
+  it.each([
+    [{ active: false }, { role_id: 'role-id', active: false }],
+    [{ includeInactive: true }, { role_id: 'role-id' }],
+  ])('preserves role-permission status filters for %o', async (query, where) => {
+    rolePermissionRepository.find.mockResolvedValue([]);
+
+    await expect(service.getRolePermissions('role-id', query)).resolves.toEqual([]);
+    expect(rolePermissionRepository.find).toHaveBeenCalledWith({ where });
+    expect(permissionRepository.find).not.toHaveBeenCalled();
+    expect(resourceRepository.find).not.toHaveBeenCalled();
+    expect(applicationRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing permission instead of returning an incomplete assignment', async () => {
+    rolePermissionRepository.find.mockResolvedValue([
+      Object.assign(new RolePermission(), { permission_id: 'missing-permission' }),
+    ]);
+    permissionRepository.find.mockResolvedValue([]);
+    resourceRepository.find.mockResolvedValue([]);
+    applicationRepository.find.mockResolvedValue([]);
+
+    await expect(service.getRolePermissions('role-id')).rejects.toThrow(
+      'Permission missing-permission not found'
+    );
+  });
+
+  it.each([
+    ['resource', [], [{ id: 'application-id', name: 'App' }], 'Resource resource-id not found'],
+    [
+      'application',
+      [{ id: 'resource-id', external_name: 'Usuarios' }],
+      [],
+      'Application application-id not found',
+    ],
+  ])(
+    'rejects role-permission assignments with a missing %s',
+    async (_label, resources, applications, message) => {
+      rolePermissionRepository.find.mockResolvedValue([
+        Object.assign(new RolePermission(), {
+          resource_id: 'resource-id',
+          permission_id: 'permission-id',
+          application_id: 'application-id',
+        }),
+      ]);
+      permissionRepository.find.mockResolvedValue([
+        { id: 'permission-id', permission_code: '444' },
+      ]);
+      resourceRepository.find.mockResolvedValue(resources);
+      applicationRepository.find.mockResolvedValue(applications);
+
+      await expect(service.getRolePermissions('role-id')).rejects.toThrow(message);
+    }
+  );
+
+  it('returns role-menu assignments with their primary key and without menu names', async () => {
     const relation = Object.assign(new RoleMenu(), {
       id: 'relation-id',
       role_id: 'role-id',
       menu_id: 'menu-id',
+      application_id: 'application-id',
       active: true,
+      created_at: new Date('2026-01-01T00:00:00.000Z'),
     });
     roleMenuRepository.find.mockResolvedValue([relation]);
-    menuRepository.find.mockResolvedValue([
-      {
-        id: 'menu-id',
-        internalName: 'IAM',
-        externalName: 'Administración',
-      },
-    ]);
 
     await expect(service.getRoleMenus('role-id')).resolves.toEqual([
       {
-        ...relation,
-        internal_name: 'IAM',
-        external_name: 'Administración',
+        id: 'relation-id',
+        role_id: 'role-id',
+        menu_id: 'menu-id',
+        application_id: 'application-id',
+        active: true,
+        created_at: new Date('2026-01-01T00:00:00.000Z'),
       },
     ]);
+    expect(roleMenuRepository.find).toHaveBeenCalledWith({
+      where: { role_id: 'role-id', active: true },
+    });
+    expect(menuRepository.find).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ active: false }, { role_id: 'role-id', active: false }],
+    [{ includeInactive: true }, { role_id: 'role-id' }],
+  ])('preserves role-menu status filters for %o', async (query, where) => {
+    roleMenuRepository.find.mockResolvedValue([]);
+
+    await expect(service.getRoleMenus('role-id', query)).resolves.toEqual([]);
+    expect(roleMenuRepository.find).toHaveBeenCalledWith({ where });
+  });
+
+  it('rejects a missing role before listing its menus', async () => {
+    roleRepository.findOne.mockResolvedValue(null);
+
+    await expect(service.getRoleMenus('missing-role')).rejects.toThrow(NotFoundException);
+    expect(roleMenuRepository.find).not.toHaveBeenCalled();
   });
 
   it('creates a role for an existing active application', async () => {

@@ -320,6 +320,10 @@ export class RolesController {
 
       public.role_permissions
 
+      El campo id es la llave primaria de la asignación; permission_id identifica el permiso.
+      resource_name, role_name y application_name corresponden a los nombres visibles
+      del recurso, rol y aplicación vinculados a cada asignación.
+
       Filtros soportados:
 
       GET ?active=true
@@ -347,11 +351,12 @@ export class RolesController {
           role_id: '550e8400-e29b-41d4-a716-446655440001',
           resource_id: '550e8400-e29b-41d4-a716-446655440002',
           permission_id: '550e8400-e29b-41d4-a716-446655440003',
+          application_id: '550e8400-e29b-41d4-a716-446655440004',
           active: true,
-          resource_internal_name: 'resource_iam_users',
-          resource_external_name: 'Usuarios',
-          permission_internal_name: 'READ',
           permission_code: '444',
+          resource_name: 'Usuarios',
+          role_name: 'Administrador',
+          application_name: 'Gestión de accesos',
         },
       ],
     },
@@ -376,7 +381,8 @@ export class RolesController {
   @ApiQuery({ name: 'active', required: false })
   @ApiQuery({ name: 'includeInactive', required: false })
   @ApiOkResponse({
-    description: 'Asignaciones de menú del rol, incluyendo internal_name y external_name del menú.',
+    description:
+      'Asignaciones de menú del rol: id es la llave primaria de la asignación y menu_id identifica el menú.',
   })
   getRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleMenus(id, query);
@@ -566,7 +572,9 @@ export class RolesController {
       GET ?includeInactive=true
       Retorna activas e inactivas.
 
-      Cada asignación incluye internal_name y external_name del módulo.
+      El campo id es la llave primaria de la asignación; module_id identifica el módulo.
+      role_name, module_name y application_name corresponden a los nombres visibles
+      del rol, módulo y aplicación vinculados a cada asignación.
       `,
   })
   @ApiParam({
@@ -574,12 +582,24 @@ export class RolesController {
     description: 'UUID del rol',
     format: 'uuid',
   })
-  @ApiBody({ type: AssignRoleModuleDto })
-  @ApiBadRequestResponse({ description: 'El identificador o el cuerpo no son válidos.' })
+  @ApiBadRequestResponse({ description: 'El identificador no es válido.' })
   @ApiResponse({
     status: 200,
-    description:
-      'Módulos obtenidos correctamente; cada asignación incluye internal_name y external_name del módulo.',
+    description: 'Asignaciones de módulos obtenidas correctamente.',
+    schema: {
+      example: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          role_id: '550e8400-e29b-41d4-a716-446655440001',
+          module_id: '550e8400-e29b-41d4-a716-446655440002',
+          application_id: '550e8400-e29b-41d4-a716-446655440003',
+          role_name: 'Administrador',
+          module_name: 'Usuarios',
+          application_name: 'Gestión de accesos',
+          active: true,
+        },
+      ],
+    },
   })
   @Permissions('app_aim', 'resource_iam_roles', '444')
   @ApiQuery({

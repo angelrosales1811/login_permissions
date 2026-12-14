@@ -43,6 +43,11 @@ interface TreeSnapshotPayload {
   menuAccessAudit: MenuAccessAuditContext;
 }
 
+type UserRoleWithNames = UserRole & {
+  user_name: string;
+  role_name: string;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -181,7 +186,7 @@ export class UsersService {
     return user;
   }
 
-  async findOne(id: string): Promise<UserProfile & { roles: UserRole[] }> {
+  async findOne(id: string): Promise<UserProfile & { roles: UserRoleWithNames[] }> {
     const user = await this.findProfileOrThrow(id);
     const roles = await this.getUserRoles(user.id);
 
@@ -191,50 +196,53 @@ export class UsersService {
     };
   }
 
-  async getUserRoles(
-    userId: string,
-    query?: UserRolesFilterDto
-  ): Promise<Array<UserRole & Pick<Role, 'internal_name' | 'external_name'>>> {
+  async getUserRoles(userId: string, query?: UserRolesFilterDto): Promise<UserRoleWithNames[]> {
     const where: FindOptionsWhere<UserRole> = {
       user_id: userId,
     };
 
+    let applicationRoles: Role[] | undefined;
     if (query?.applicationId) {
-      const roles = await this.roleRepository.find({
+      applicationRoles = await this.roleRepository.find({
         where: { applicationId: query.applicationId },
       });
-      if (!roles.length) {
+      if (!applicationRoles.length) {
         return [];
       }
-      where.role_id = In(roles.map((role) => role.id));
+      where.role_id = In(applicationRoles.map((role) => role.id));
     }
 
     if (!query?.includeInactive) {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    const userRoles = await this.userRoleRepository.find({
+    const assignments = await this.userRoleRepository.find({
       where,
     });
-    if (!userRoles.length) {
+    if (!assignments.length) {
       return [];
     }
 
-    const roles = await this.roleRepository.find({
-      where: { id: In([...new Set(userRoles.map((userRole) => userRole.role_id))]) },
-    });
+    const [user, roles] = await Promise.all([
+      this.findProfileOrThrow(userId),
+      applicationRoles
+        ? Promise.resolve(applicationRoles)
+        : this.roleRepository.find({
+            where: { id: In([...new Set(assignments.map((assignment) => assignment.role_id))]) },
+          }),
+    ]);
     const rolesById = new Map(roles.map((role) => [role.id, role]));
 
-    return userRoles.map((userRole) => {
-      const role = rolesById.get(userRole.role_id);
+    return assignments.map((assignment) => {
+      const role = rolesById.get(assignment.role_id);
       if (!role) {
-        throw new NotFoundException(`Role ${userRole.role_id} not found`);
+        throw new NotFoundException(`Role ${assignment.role_id} not found`);
       }
 
       return {
-        ...userRole,
-        internal_name: role.internal_name,
-        external_name: role.external_name,
+        ...assignment,
+        user_name: user.email,
+        role_name: role.external_name,
       };
     });
   }

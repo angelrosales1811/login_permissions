@@ -98,7 +98,12 @@ Los valores `roles: string[]` de JWT y el antiguo `RolesGuard` comparan nombres 
 |---|---|
 | `POST /roles` | `applicationId` requerido; devuelve el rol con `applicationId`. |
 | `GET /roles` | Opcionales `applicationId`, `active`, `includeInactive`, `search`; activos por defecto. Conserva respuesta como array. |
-| `GET /users/:id/roles` | Acepta `applicationId` para filtrar asignaciones del usuario por la aplicación propietaria del rol. |
+| `GET /users/:id/roles` | Acepta `applicationId` para filtrar asignaciones del usuario por la aplicación propietaria del rol. `id` es la llave primaria de `user_roles`, `role_id` identifica el rol, `user_name` contiene el correo del perfil y `role_name` el nombre visible del rol. No incluye `internal_name` ni `external_name`. El mismo formato se utiliza en `roles` de `GET /users/:id`. |
+| `GET /roles/:id/modules` | Devuelve asignaciones de `role_modules`: `id` es la llave primaria y `module_id` identifica el módulo. Agrega `role_name`, `module_name` y `application_name` de los registros vinculados; no incluye `internal_name` ni `external_name`. |
+| `GET /roles/:id/menus` | Devuelve asignaciones de `role_menus`: `id` es la llave primaria de la asignación y `menu_id` identifica el menú. No incluye `internal_name` ni `external_name`. |
+| `GET /roles/:id/permissions` | Devuelve asignaciones de `role_permissions`: `id` es la llave primaria y `permission_id` identifica el permiso. Conserva `permission_code` y agrega `resource_name`, `role_name` y `application_name` de los registros vinculados; no incluye `internal_name` ni `external_name`. |
+| `GET /modules/:id/resources` | Devuelve asignaciones de `module_resources`: `id` es la llave primaria y `resource_id` identifica el recurso. Agrega `module_name` y `resource_name` de los registros vinculados; no incluye `internal_name` ni `external_name`. |
+| `GET /navigation/menus/:id/items` | Devuelve `id` y `menu_item_id` de `menu_items`, `menu_id`, los nombres visibles `menu_name` y `menu_item_name`, y `description`, `display_order` y `active` de la asociación `menu_menu_items`. No incluye `internal_name`, `external_name` ni `nombre`. |
 | `GET /roles/:id` | Acepta UUID y devuelve `applicationId`. |
 | `PUT /roles/:id` | Alias de actualización compatible con DTO parcial; la aplicación propietaria no se puede cambiar. |
 | `PATCH /roles/:id` | Conserva contrato existente; la aplicación propietaria no se puede cambiar. |

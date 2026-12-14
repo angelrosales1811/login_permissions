@@ -283,24 +283,29 @@ describe('NavigationService RoleMenus', () => {
     });
   });
 
-  it('returns menu items in association order with their database names', async () => {
+  it('returns menu and item details in association order with the item primary key', async () => {
     menuRepository.findOne.mockResolvedValue({
       id: 'menu-id',
       applicationId: 'app-id',
+      externalName: 'Main menu',
     });
     menuMenuItemRepository.find.mockResolvedValue([
       {
+        id: 'first-assignment',
         menuId: 'menu-id',
         menuItemId: 'shared-item',
         applicationId: 'app-id',
         displayOrder: 2,
+        description: 'First link',
         active: true,
       },
       {
+        id: 'second-assignment',
         menuId: 'menu-id',
         menuItemId: 'second-item',
         applicationId: 'app-id',
         displayOrder: 6,
+        description: null,
         active: true,
       },
     ]);
@@ -310,10 +315,17 @@ describe('NavigationService RoleMenus', () => {
         applicationId: 'app-id',
         internalName: 'second',
         externalName: 'Second',
+        route: '/second',
         active: true,
       },
       {
         id: 'shared-item',
+        menu_id: 'menu-id',
+        menu_name: 'Main menu',
+        menu_item_id: 'shared-item',
+        menu_item_name: 'Shared',
+        description: 'First link',
+        display_order: 2,
         applicationId: 'app-id',
         internalName: 'shared',
         externalName: 'Shared',
@@ -325,19 +337,25 @@ describe('NavigationService RoleMenus', () => {
     expect(response).toEqual([
       expect.objectContaining({
         id: 'shared-item',
-        internal_name: 'shared',
-        nombre: 'Shared',
       }),
       expect.objectContaining({
         id: 'second-item',
-        internal_name: 'second',
-        nombre: 'Second',
+        menu_id: 'menu-id',
+        menu_name: 'Main menu',
+        menu_item_id: 'second-item',
+        menu_item_name: 'Second',
+        description: null,
+        display_order: 6,
+        route: '/second',
       }),
     ]);
-    expect(response[0]).not.toHaveProperty('internalName');
-    expect(response[0]).not.toHaveProperty('externalName');
-    expect(response[0]).not.toHaveProperty('internal_name_item');
-    expect(response[0]).not.toHaveProperty('external_name_item');
+    for (const item of response) {
+      expect(item).not.toHaveProperty('internalName');
+      expect(item).not.toHaveProperty('externalName');
+      expect(item).not.toHaveProperty('internal_name');
+      expect(item).not.toHaveProperty('external_name');
+      expect(item).not.toHaveProperty('nombre');
+    }
     expect(menuMenuItemRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({ order: { displayOrder: 'ASC' } })
     );

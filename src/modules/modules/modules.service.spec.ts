@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
+import { In } from 'typeorm';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
@@ -52,29 +53,84 @@ describe('ModulesService relationship lifecycle', () => {
     service = app.get(ModulesService);
   });
 
-  it('adds resource names to module-resource assignments', async () => {
+  it('returns assignment ids and names from the linked module and resources', async () => {
     const relation = Object.assign(new ModuleResource(), {
       id: 'relation-id',
       module_id: 'module-id',
       resource_id: 'resource-id',
       active: true,
     });
-    moduleResourceRepository.find.mockResolvedValue([relation]);
+    const secondRelation = Object.assign(new ModuleResource(), {
+      id: 'second-relation-id',
+      module_id: 'module-id',
+      resource_id: 'second-resource-id',
+      active: false,
+    });
+    moduleRepository.findOne.mockResolvedValue({
+      id: 'module-id',
+      external_name: 'Administración',
+    });
+    moduleResourceRepository.find.mockResolvedValue([relation, secondRelation]);
     resourceRepository.find.mockResolvedValue([
-      {
-        id: 'resource-id',
-        internal_name: 'resource_iam_users',
-        external_name: 'Usuarios',
-      },
+      { id: 'second-resource-id', internal_name: 'ROLES', external_name: 'Roles' },
+      { id: 'resource-id', internal_name: 'USERS', external_name: 'Usuarios' },
     ]);
 
-    await expect(service.getModuleResources('module-id')).resolves.toEqual([
+    await expect(
+      service.getModuleResources('module-id', { includeInactive: true })
+    ).resolves.toEqual([
       {
-        ...relation,
-        internal_name: 'resource_iam_users',
-        external_name: 'Usuarios',
+        id: 'relation-id',
+        module_id: 'module-id',
+        resource_id: 'resource-id',
+        active: true,
+        module_name: 'Administración',
+        resource_name: 'Usuarios',
+      },
+      {
+        id: 'second-relation-id',
+        module_id: 'module-id',
+        resource_id: 'second-resource-id',
+        active: false,
+        module_name: 'Administración',
+        resource_name: 'Roles',
       },
     ]);
+    expect(moduleResourceRepository.find).toHaveBeenCalledWith({
+      where: { module_id: 'module-id' },
+    });
+    expect(resourceRepository.find).toHaveBeenCalledWith({
+      where: { id: In(['resource-id', 'second-resource-id']) },
+    });
+    expect(resourceRepository.find).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{ active: false }, { module_id: 'module-id', active: false }],
+    [{ includeInactive: true }, { module_id: 'module-id' }],
+  ])('preserves module-resource status filters for %o', async (query, where) => {
+    moduleResourceRepository.find.mockResolvedValue([]);
+
+    await expect(service.getModuleResources('module-id', query)).resolves.toEqual([]);
+    expect(moduleResourceRepository.find).toHaveBeenCalledWith({ where });
+  });
+
+  it('rejects a missing module before listing its resources', async () => {
+    moduleRepository.findOne.mockResolvedValue(null);
+
+    await expect(service.getModuleResources('missing-module')).rejects.toThrow(NotFoundException);
+    expect(moduleResourceRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('rejects an assignment with a missing resource', async () => {
+    moduleResourceRepository.find.mockResolvedValue([
+      Object.assign(new ModuleResource(), { resource_id: 'missing-resource' }),
+    ]);
+    resourceRepository.find.mockResolvedValue([]);
+
+    await expect(service.getModuleResources('module-id')).rejects.toThrow(
+      'Resource missing-resource not found'
+    );
   });
 
   it('soft-deactivates only resources omitted from a replacement', async () => {

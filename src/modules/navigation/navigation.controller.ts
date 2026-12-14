@@ -38,7 +38,7 @@ import { CreateMenuItemDto } from './dto/create-menu-item.dto';
 import { CreateMenuMenuItemDto } from './dto/create-menu-menu-item.dto';
 import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
 import { MenuItemResponseDto } from './dto/menu-item-response.dto';
-import { MenuItemWithNamesResponseDto } from './dto/menu-item-with-names-response.dto';
+import { MenuItemByMenuResponseDto } from './dto/menu-item-by-menu-response.dto';
 import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
 import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
@@ -566,7 +566,9 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Listar items del menú',
     description: `
-    Cada Menu Item incluye id, internal_name y nombre como contrato homologado.
+    El campo id corresponde a la llave primaria de menu_items, igual que
+    menu_item_id. Se incluyen menu_id, menu_name, menu_item_name, description
+    y display_order; description y display_order pertenecen a la asociación.
 
     Por defecto retorna únicamente asociaciones menú-item activas. El filtro
     y el campo active de la respuesta corresponden a menu_menu_items.active,
@@ -590,7 +592,7 @@ export class NavigationController {
   @ApiResponse({
     status: 200,
     description: 'Listado de items del menú obtenido correctamente',
-    type: [MenuItemWithNamesResponseDto],
+    type: [MenuItemByMenuResponseDto],
   })
   @ApiQuery({ name: 'applicationId', required: false, format: 'uuid' })
   @ApiQuery({ name: 'active', required: false, example: false })

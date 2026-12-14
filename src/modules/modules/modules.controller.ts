@@ -195,6 +195,9 @@ export class ModulesController {
 
   public.module_resources
 
+  El campo id es la llave primaria de la asignación; resource_id identifica el recurso.
+  module_name y resource_name contienen los nombres visibles del módulo y recurso.
+
   Filtros soportados:
 
   GET ?active=true
@@ -218,8 +221,19 @@ export class ModulesController {
   })
   @ApiResponse({
     status: 200,
-    description:
-      'Recursos obtenidos correctamente; cada asignación incluye internal_name y external_name del recurso.',
+    description: 'Asignaciones de recursos obtenidas correctamente.',
+    schema: {
+      example: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440000',
+          module_id: '550e8400-e29b-41d4-a716-446655440001',
+          resource_id: '550e8400-e29b-41d4-a716-446655440002',
+          module_name: 'Administración',
+          resource_name: 'Usuarios',
+          active: true,
+        },
+      ],
+    },
   })
   @Permissions('app_aim', 'resource_iam_modules', '444')
   getModuleResources(@Param('id') id: string, @Query() query: CatalogFilterDto) {

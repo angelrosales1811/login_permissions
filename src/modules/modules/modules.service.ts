@@ -30,6 +30,11 @@ import {
 } from '../../common/utils/relationship-diff.util';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 
+type ModuleResourceWithNames = ModuleResource & {
+  module_name: string;
+  resource_name: string;
+};
+
 @Injectable()
 export class ModulesService {
   constructor(
@@ -235,8 +240,8 @@ export class ModulesService {
   async getModuleResources(
     moduleId: string,
     query?: CatalogFilterDto
-  ): Promise<Array<ModuleResource & Pick<Resource, 'internal_name' | 'external_name'>>> {
-    await this.findOne(moduleId);
+  ): Promise<ModuleResourceWithNames[]> {
+    const module = await this.findOne(moduleId);
 
     const where: {
       module_id: string;
@@ -249,28 +254,28 @@ export class ModulesService {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    const moduleResources = await this.moduleResourceRepository.find({
+    const assignments = await this.moduleResourceRepository.find({
       where,
     });
-    if (!moduleResources.length) {
+    if (!assignments.length) {
       return [];
     }
 
     const resources = await this.resourceRepository.find({
-      where: { id: In([...new Set(moduleResources.map((item) => item.resource_id))]) },
+      where: { id: In([...new Set(assignments.map((assignment) => assignment.resource_id))]) },
     });
     const resourcesById = new Map(resources.map((resource) => [resource.id, resource]));
 
-    return moduleResources.map((moduleResource) => {
-      const resource = resourcesById.get(moduleResource.resource_id);
+    return assignments.map((assignment) => {
+      const resource = resourcesById.get(assignment.resource_id);
       if (!resource) {
-        throw new NotFoundException(`Resource ${moduleResource.resource_id} not found`);
+        throw new NotFoundException(`Resource ${assignment.resource_id} not found`);
       }
 
       return {
-        ...moduleResource,
-        internal_name: resource.internal_name,
-        external_name: resource.external_name,
+        ...assignment,
+        module_name: module.external_name,
+        resource_name: resource.external_name,
       };
     });
   }

@@ -35,16 +35,15 @@ import { ReorderMenuItemDto } from './dto/reorder-menu-item.dto';
 import { UpdateMenuItemDto } from './dto/update-menu-item.dto';
 import { MenuMenuItemResponseDto } from './dto/menu-menu-item-response.dto';
 import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
+import { MenuItemByMenuResponseDto } from './dto/menu-item-by-menu-response.dto';
 
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 import { MenuMenuItemsService } from './menu-menu-items.service';
-import {
-  HomologatedNamedEntity,
-  toHomologatedNamedEntity,
-} from '../../common/mappers/homologated-name.mapper';
+import { toHomologatedNamedEntity } from '../../common/mappers/homologated-name.mapper';
+import { omitProperties } from '../../common/utils/omit-properties.util';
 
 export interface MenuAccessAuditContext {
   moduleIds: string[];
@@ -701,7 +700,10 @@ export class NavigationService {
     return toHomologatedNamedEntity(saved);
   }
 
-  async findMenuItems(menuId: string, query?: MenuItemFilterDto) {
+  async findMenuItems(
+    menuId: string,
+    query?: MenuItemFilterDto
+  ): Promise<MenuItemByMenuResponseDto[]> {
     const menu = await this.getMenuEntityById(menuId);
     if (query?.applicationId && query.applicationId !== menu.applicationId) {
       return [];
@@ -730,9 +732,7 @@ export class NavigationService {
       : [where];
     const items = await this.menuItemRepository.find({ where: conditions });
     const itemById = new Map(items.map((item) => [item.id, item]));
-    const menuItems: Array<
-      HomologatedNamedEntity<Omit<MenuItemEntity, 'id' | 'internalName' | 'externalName'>>
-    > = [];
+    const menuItems: MenuItemByMenuResponseDto[] = [];
     for (const relation of relations) {
       if (relation.applicationId !== menu.applicationId) {
         continue;
@@ -740,7 +740,16 @@ export class NavigationService {
 
       const item = itemById.get(relation.menuItemId);
       if (item && item.applicationId === relation.applicationId) {
-        menuItems.push({ ...toHomologatedNamedEntity(item), active: relation.active });
+        menuItems.push({
+          ...omitProperties(item, ['internalName', 'externalName']),
+          menu_id: relation.menuId,
+          menu_name: menu.externalName,
+          menu_item_id: relation.menuItemId,
+          menu_item_name: item.externalName,
+          description: relation.description ?? null,
+          display_order: relation.displayOrder,
+          active: relation.active,
+        });
       }
     }
 
