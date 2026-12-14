@@ -382,7 +382,7 @@ export class RolesController {
   @ApiQuery({ name: 'includeInactive', required: false })
   @ApiOkResponse({
     description:
-      'Asignaciones de menú del rol: id es la llave primaria de la asignación y menu_id identifica el menú.',
+      'Asignaciones de menú del rol: id es la llave primaria de la asignación, menu_id identifica el menú; incluye role_name, menu_name y application_name.',
   })
   getRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleMenus(id, query);

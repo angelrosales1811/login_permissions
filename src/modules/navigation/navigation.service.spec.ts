@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditEntityService } from '../../common/services/audit-entity.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { Application } from '../applications/entities/application.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { RoleModule } from '../modules/entities/role-module.entity';
@@ -31,6 +32,7 @@ describe('NavigationService RoleMenus', () => {
     find: jest.fn<Promise<Partial<RoleMenu>[]>, [{ where: Record<string, unknown> }]>(),
   };
   const userRoleRepository = { find: jest.fn() };
+  const applicationRepository = { findOne: jest.fn() };
   const auditLogService = { record: jest.fn() };
   const historyQueryBuilder = {
     where: jest.fn().mockReturnThis(),
@@ -49,6 +51,7 @@ describe('NavigationService RoleMenus', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    applicationRepository.findOne.mockResolvedValue({ id: 'app-id', name: 'AIM' });
     auditRepository.createQueryBuilder.mockReturnValue(historyQueryBuilder);
     const app: TestingModule = await Test.createTestingModule({
       providers: [
@@ -62,6 +65,7 @@ describe('NavigationService RoleMenus', () => {
         { provide: getRepositoryToken(UserRole), useValue: userRoleRepository },
         { provide: getRepositoryToken(RoleModule), useValue: {} },
         { provide: getRepositoryToken(AuditLog), useValue: auditRepository },
+        { provide: getRepositoryToken(Application), useValue: applicationRepository },
         {
           provide: MenuMenuItemsService,
           useValue: { assertMenuRemainsVisible: jest.fn() },
@@ -307,6 +311,8 @@ describe('NavigationService RoleMenus', () => {
         displayOrder: 6,
         description: null,
         active: true,
+        created_by: 'relation-creator',
+        ip_update: '10.0.0.2',
       },
     ]);
     menuItemRepository.find.mockResolvedValue([
@@ -317,6 +323,7 @@ describe('NavigationService RoleMenus', () => {
         externalName: 'Second',
         route: '/second',
         active: true,
+        created_by: 'item-creator',
       },
       {
         id: 'shared-item',
@@ -336,20 +343,25 @@ describe('NavigationService RoleMenus', () => {
     const response = await service.findMenuItems('menu-id');
     expect(response).toEqual([
       expect.objectContaining({
-        id: 'shared-item',
+        id: 'first-assignment',
       }),
       expect.objectContaining({
-        id: 'second-item',
+        id: 'second-assignment',
+        created_by: 'relation-creator',
+        ip_update: '10.0.0.2',
         menu_id: 'menu-id',
         menu_name: 'Main menu',
+        application_name: 'AIM',
         menu_item_id: 'second-item',
         menu_item_name: 'Second',
         description: null,
         display_order: 6,
-        route: '/second',
       }),
     ]);
     for (const item of response) {
+      expect(item).not.toHaveProperty('route');
+      expect(item).not.toHaveProperty('icon');
+      expect(item).not.toHaveProperty('moduleId');
       expect(item).not.toHaveProperty('internalName');
       expect(item).not.toHaveProperty('externalName');
       expect(item).not.toHaveProperty('internal_name');
@@ -362,23 +374,33 @@ describe('NavigationService RoleMenus', () => {
   });
 
   it.each([
-    ['default', undefined, true, [{ id: 'active-relation', active: true }]],
-    ['active', { active: true }, true, [{ id: 'active-relation', active: true }]],
-    ['inactive', { active: false }, false, [{ id: 'inactive-relation', active: false }]],
+    ['default', undefined, true, [{ id: 'active-assignment', active: true }]],
+    ['active', { active: true }, true, [{ id: 'active-assignment', active: true }]],
+    ['inactive', { active: false }, false, [{ id: 'inactive-assignment', active: false }]],
     [
       'includeInactive takes precedence',
       { active: false, includeInactive: true },
       undefined,
       [
-        { id: 'active-relation', active: true },
-        { id: 'inactive-relation', active: false },
+        { id: 'active-assignment', active: true },
+        { id: 'inactive-assignment', active: false },
       ],
     ],
   ])('filters and returns association status: %s', async (_label, query, active, expected) => {
     menuRepository.findOne.mockResolvedValue({ id: 'menu-id', applicationId: 'app-id' });
     const relations = [
-      { menuItemId: 'active-relation', applicationId: 'app-id', active: true },
-      { menuItemId: 'inactive-relation', applicationId: 'app-id', active: false },
+      {
+        id: 'active-assignment',
+        menuItemId: 'active-relation',
+        applicationId: 'app-id',
+        active: true,
+      },
+      {
+        id: 'inactive-assignment',
+        menuItemId: 'inactive-relation',
+        applicationId: 'app-id',
+        active: false,
+      },
     ];
     menuMenuItemRepository.find.mockImplementation(({ where }: { where: { active?: boolean } }) =>
       Promise.resolve(
@@ -404,7 +426,7 @@ describe('NavigationService RoleMenus', () => {
   it('keeps name search and application isolation when listing menu associations', async () => {
     menuRepository.findOne.mockResolvedValue({ id: 'menu-id', applicationId: 'app-id' });
     menuMenuItemRepository.find.mockResolvedValue([
-      { menuItemId: 'item-id', applicationId: 'app-id', active: false },
+      { id: 'item-assignment', menuItemId: 'item-id', applicationId: 'app-id', active: false },
       { menuItemId: 'other-item', applicationId: 'other-app', active: false },
     ]);
     menuItemRepository.find.mockResolvedValue([
@@ -414,7 +436,7 @@ describe('NavigationService RoleMenus', () => {
 
     await expect(
       service.findMenuItems('menu-id', { applicationId: 'app-id', active: false, search: 'home' })
-    ).resolves.toMatchObject([{ id: 'item-id', active: false }]);
+    ).resolves.toMatchObject([{ id: 'item-assignment', active: false }]);
     const itemWhere = menuItemRepository.find.mock.calls[0][0].where;
     expect(itemWhere).toEqual([
       expect.objectContaining({ internalName: expect.anything() }),

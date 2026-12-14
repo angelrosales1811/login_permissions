@@ -360,7 +360,7 @@ describe('RolesService relationship lifecycle', () => {
     }
   );
 
-  it('returns role-menu assignments with their primary key and without menu names', async () => {
+  it('returns role-menu assignments with role, menu and application names', async () => {
     const relation = Object.assign(new RoleMenu(), {
       id: 'relation-id',
       role_id: 'role-id',
@@ -369,7 +369,14 @@ describe('RolesService relationship lifecycle', () => {
       active: true,
       created_at: new Date('2026-01-01T00:00:00.000Z'),
     });
+    roleRepository.findOne.mockResolvedValue({
+      id: 'role-id',
+      external_name: 'Admin',
+      active: true,
+    });
     roleMenuRepository.find.mockResolvedValue([relation]);
+    menuRepository.find.mockResolvedValue([{ id: 'menu-id', externalName: 'Menu Admin' }]);
+    applicationRepository.find.mockResolvedValue([{ id: 'application-id', name: 'AIM' }]);
 
     await expect(service.getRoleMenus('role-id')).resolves.toEqual([
       {
@@ -379,12 +386,14 @@ describe('RolesService relationship lifecycle', () => {
         application_id: 'application-id',
         active: true,
         created_at: new Date('2026-01-01T00:00:00.000Z'),
+        role_name: 'Admin',
+        menu_name: 'Menu Admin',
+        application_name: 'AIM',
       },
     ]);
     expect(roleMenuRepository.find).toHaveBeenCalledWith({
       where: { role_id: 'role-id', active: true },
     });
-    expect(menuRepository.find).not.toHaveBeenCalled();
   });
 
   it.each([

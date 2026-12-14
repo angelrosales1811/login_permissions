@@ -43,7 +43,9 @@ import { UserRole } from '../roles/entities/user-role.entity';
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
 import { MenuMenuItemsService } from './menu-menu-items.service';
 import { toHomologatedNamedEntity } from '../../common/mappers/homologated-name.mapper';
-import { omitProperties } from '../../common/utils/omit-properties.util';
+import { pickProperties } from '../../common/utils/pick-properties.util';
+import { requireFound } from '../../common/utils/entity-lookup.util';
+import { Application } from '../applications/entities/application.entity';
 
 export interface MenuAccessAuditContext {
   moduleIds: string[];
@@ -85,6 +87,9 @@ export class NavigationService {
 
     @InjectRepository(AuditLog)
     private readonly auditRepository: Repository<AuditLog>,
+
+    @InjectRepository(Application)
+    private readonly applicationRepository: Repository<Application>,
 
     private readonly auditContextService: AuditContextService,
     private readonly auditEntityService: AuditEntityService,
@@ -732,6 +737,11 @@ export class NavigationService {
       : [where];
     const items = await this.menuItemRepository.find({ where: conditions });
     const itemById = new Map(items.map((item) => [item.id, item]));
+    const application = requireFound(
+      await this.applicationRepository.findOne({ where: { id: menu.applicationId } }),
+      menu.applicationId,
+      'Application'
+    );
     const menuItems: MenuItemByMenuResponseDto[] = [];
     for (const relation of relations) {
       if (relation.applicationId !== menu.applicationId) {
@@ -741,14 +751,24 @@ export class NavigationService {
       const item = itemById.get(relation.menuItemId);
       if (item && item.applicationId === relation.applicationId) {
         menuItems.push({
-          ...omitProperties(item, ['internalName', 'externalName']),
+          id: relation.id,
           menu_id: relation.menuId,
-          menu_name: menu.externalName,
           menu_item_id: relation.menuItemId,
+          applicationId: relation.applicationId,
+          menu_name: menu.externalName,
           menu_item_name: item.externalName,
-          description: relation.description ?? null,
+          application_name: application.name,
           display_order: relation.displayOrder,
+          description: relation.description ?? null,
           active: relation.active,
+          ...pickProperties(relation, [
+            'created_by',
+            'created_at',
+            'ip_creation',
+            'updated_by',
+            'updated_at',
+            'ip_update',
+          ]),
         });
       }
     }

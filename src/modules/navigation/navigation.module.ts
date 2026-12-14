@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CommonModule } from '../../common/common.module';
 
+import { Application } from '../applications/entities/application.entity';
 import { Module as ModuleEntity } from '../modules/entities/module.entity';
 import { MenuItemEntity } from './entities/menu-item.entity';
 import { MenuMenuItem } from './entities/menu-menu-item.entity';
@@ -32,6 +33,7 @@ import { MenuMenuItemsService } from './menu-menu-items.service';
       RoleMenu,
       AuditLog,
       RoleModule,
+      Application,
     ]),
     CatalogInsightsModule,
   ],

@@ -566,9 +566,10 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Listar items del menú',
     description: `
-    El campo id corresponde a la llave primaria de menu_items, igual que
-    menu_item_id. Se incluyen menu_id, menu_name, menu_item_name, description
-    y display_order; description y display_order pertenecen a la asociación.
+    El campo id corresponde a la llave primaria de la asociación (menu_menu_items),
+    al igual que applicationId, active, description, display_order y los campos de
+    auditoría. Solo menu_name, menu_item_name y application_name provienen de
+    tablas externas (menus, menu_items y applications).
 
     Por defecto retorna únicamente asociaciones menú-item activas. El filtro
     y el campo active de la respuesta corresponden a menu_menu_items.active,

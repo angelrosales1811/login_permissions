@@ -8,14 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import {
-  FindOperator,
-  FindOptionsWhere,
-  ILike,
-  In,
-  QueryFailedError,
-  Repository,
-} from 'typeorm';
+import { FindOperator, FindOptionsWhere, ILike, In, QueryFailedError, Repository } from 'typeorm';
 
 import { PermissionCacheService } from '../permissions/permission-cache.service';
 import { CreateRoleDto } from './dto/create-role.dto';
@@ -58,6 +51,7 @@ import {
   createRelationshipImpactResponse,
 } from '../../common/utils/relationship-diff.util';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { getRequiredById, indexById, uniqueValues } from '../../common/utils/entity-lookup.util';
 
 type RoleModuleWithNames = RoleModule & {
   role_name: string;
@@ -69,6 +63,12 @@ type RolePermissionWithNames = RolePermission & {
   permission_code: string;
   resource_name: string;
   role_name: string;
+  application_name: string;
+};
+
+type RoleMenuWithNames = RoleMenu & {
+  role_name: string;
+  menu_name: string;
   application_name: string;
 };
 
@@ -192,8 +192,7 @@ export class RolesService {
     } catch (error) {
       if (error instanceof QueryFailedError) {
         const databaseError = error.driverError as
-          | { code?: string; constraint?: string }
-          | undefined;
+          { code?: string; constraint?: string } | undefined;
         if (
           databaseError &&
           databaseError.code === '23505' &&
@@ -301,11 +300,7 @@ export class RolesService {
     return role;
   }
 
-  private assertApplicationMatch(
-    role: Role,
-    applicationId: string,
-    relatedEntity: string
-  ): void {
+  private assertApplicationMatch(role: Role, applicationId: string, relatedEntity: string): void {
     if (role.applicationId !== applicationId) {
       throw new BadRequestException(
         `El rol y ${relatedEntity} deben pertenecer a la misma aplicación`
@@ -482,15 +477,37 @@ export class RolesService {
     });
   }
 
-  async getRoleMenus(roleId: string, query?: CatalogFilterDto): Promise<RoleMenu[]> {
-    await this.findOne(roleId);
+  async getRoleMenus(roleId: string, query?: CatalogFilterDto): Promise<RoleMenuWithNames[]> {
+    const role = await this.findOne(roleId);
 
     const where: { role_id: string; active?: boolean } = { role_id: roleId };
     if (!query?.includeInactive) {
       where.active = query?.active !== undefined ? query.active : true;
     }
 
-    return this.roleMenuRepository.find({ where });
+    const roleMenus = await this.roleMenuRepository.find({ where });
+    if (!roleMenus.length) {
+      return [];
+    }
+
+    const [menus, applications] = await Promise.all([
+      this.menuRepository.find({
+        where: { id: In(uniqueValues(roleMenus.map((item) => item.menu_id))) },
+      }),
+      this.applicationRepository.find({
+        where: { id: In(uniqueValues(roleMenus.map((item) => item.application_id))) },
+      }),
+    ]);
+    const menusById = indexById(menus);
+    const applicationsById = indexById(applications);
+
+    return roleMenus.map((roleMenu) => ({
+      ...roleMenu,
+      role_name: role.external_name,
+      menu_name: getRequiredById(menusById, roleMenu.menu_id, 'Menu').externalName,
+      application_name: getRequiredById(applicationsById, roleMenu.application_id, 'Application')
+        .name,
+    }));
   }
 
   async assignRoleMenu(roleId: string, dto: AssignRoleMenuDto): Promise<RoleMenu> {
