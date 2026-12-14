@@ -50,6 +50,7 @@ import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-
 import { CatalogUsersResponseDto } from '../../common/dto/catalog-users-response.dto';
 import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { findRelationOrThrow } from '../../common/utils/relation-lookup.util';
 import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
 import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import { AssignRoleModuleDto } from './dto/assign-role-module.dto';
@@ -374,6 +375,32 @@ export class RolesController {
     return this.rolesService.getRolePermissions(id, query);
   }
 
+  @Get(':id/permissions/:permissionId')
+  @Permissions('app_aim', 'resource_iam_roles', '444')
+  @ApiOperation({
+    summary: 'Consultar una asignación rol-permiso',
+    description:
+      'Devuelve el registro de public.role_permissions del rol y permiso indicados, activo o inactivo. Si el permiso está asignado a varios recursos, use resourceId para desambiguar.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiParam({ name: 'permissionId', description: 'UUID del permiso', format: 'uuid' })
+  @ApiQuery({ name: 'resourceId', required: false, format: 'uuid' })
+  @ApiOkResponse({ description: 'Asignación rol-permiso obtenida correctamente.' })
+  @ApiNotFoundResponse({ description: 'Rol o asignación no encontrada.' })
+  getRolePermission(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('permissionId', ParseUUIDPipe) permissionId: string,
+    @Query('resourceId', new ParseUUIDPipe({ optional: true })) resourceId?: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: CatalogFilterDto) => this.rolesService.getRolePermissions(id, query),
+      match: (item) =>
+        item.permission_id === permissionId && (!resourceId || item.resource_id === resourceId),
+      label: 'RolePermission',
+      ids: `${id}/${permissionId}`,
+    });
+  }
+
   @Get(':id/menus')
   @Permissions('app_aim', 'resource_iam_roles', '444')
   @ApiOperation({ summary: 'Consultar menús asignados al rol' })
@@ -386,6 +413,25 @@ export class RolesController {
   })
   getRoleMenus(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleMenus(id, query);
+  }
+
+  @Get(':id/menus/:menuId')
+  @Permissions('app_aim', 'resource_iam_roles', '444')
+  @ApiOperation({ summary: 'Consultar una asignación rol-menú' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiParam({ name: 'menuId', description: 'UUID del menú', format: 'uuid' })
+  @ApiOkResponse({ description: 'Asignación rol-menú obtenida correctamente.' })
+  @ApiNotFoundResponse({ description: 'Rol o asignación no encontrada.' })
+  getRoleMenu(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('menuId', ParseUUIDPipe) menuId: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: CatalogFilterDto) => this.rolesService.getRoleMenus(id, query),
+      match: (item) => item.menu_id === menuId,
+      label: 'RoleMenu',
+      ids: `${id}/${menuId}`,
+    });
   }
 
   @Post(':id/menus')
@@ -612,6 +658,25 @@ export class RolesController {
   })
   getRoleModules(@Param('id', ParseUUIDPipe) id: string, @Query() query: CatalogFilterDto) {
     return this.rolesService.getRoleModules(id, query);
+  }
+
+  @Get(':id/modules/:moduleId')
+  @Permissions('app_aim', 'resource_iam_roles', '444')
+  @ApiOperation({ summary: 'Consultar una asignación rol-módulo' })
+  @ApiParam({ name: 'id', description: 'UUID del rol', format: 'uuid' })
+  @ApiParam({ name: 'moduleId', description: 'UUID del módulo', format: 'uuid' })
+  @ApiOkResponse({ description: 'Asignación rol-módulo obtenida correctamente.' })
+  @ApiNotFoundResponse({ description: 'Rol o asignación no encontrada.' })
+  getRoleModule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('moduleId', ParseUUIDPipe) moduleId: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: CatalogFilterDto) => this.rolesService.getRoleModules(id, query),
+      match: (item) => item.module_id === moduleId,
+      label: 'RoleModule',
+      ids: `${id}/${moduleId}`,
+    });
   }
 
   @Post(':id/modules')

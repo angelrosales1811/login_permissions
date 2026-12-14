@@ -40,6 +40,7 @@ import { CatalogRelationsResponseDto } from '../../common/dto/catalog-relations-
 import { DiagramResponseDto } from '../../common/dto/diagram-response.dto';
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
 import { UpdateStatusDto } from '../../common/dto/update-status.dto';
+import { findRelationOrThrow } from '../../common/utils/relation-lookup.util';
 import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
 import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
 import { AssignModuleResourceDto } from './dto/assign-module-resource.dto';
@@ -238,6 +239,25 @@ export class ModulesController {
   @Permissions('app_aim', 'resource_iam_modules', '444')
   getModuleResources(@Param('id') id: string, @Query() query: CatalogFilterDto) {
     return this.modulesService.getModuleResources(id, query);
+  }
+
+  @Get(':id/resources/:resourceId')
+  @Permissions('app_aim', 'resource_iam_modules', '444')
+  @ApiOperation({ summary: 'Consultar una asignación módulo-recurso' })
+  @ApiParam({ name: 'id', description: 'UUID del módulo', format: 'uuid' })
+  @ApiParam({ name: 'resourceId', description: 'UUID del recurso', format: 'uuid' })
+  @ApiOkResponse({ description: 'Asignación módulo-recurso obtenida correctamente.' })
+  @ApiNotFoundResponse({ description: 'Módulo o asignación no encontrada.' })
+  getModuleResource(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('resourceId', ParseUUIDPipe) resourceId: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: CatalogFilterDto) => this.modulesService.getModuleResources(id, query),
+      match: (item) => item.resource_id === resourceId,
+      label: 'ModuleResource',
+      ids: `${id}/${resourceId}`,
+    });
   }
 
   @Post(':id/resources')

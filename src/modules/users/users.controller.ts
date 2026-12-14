@@ -45,6 +45,7 @@ import { UserRolesFilterDto } from './dto/user-roles-filter.dto';
 import { UserFilterDto } from './dto/user-filter.dto';
 
 import { RelationshipImpactResponseDto } from '../../common/dto/relationship-impact.dto';
+import { findRelationOrThrow } from '../../common/utils/relation-lookup.util';
 import { NavigationService } from '../navigation/navigation.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { UsersService } from './users.service';
@@ -403,6 +404,30 @@ export class UsersController {
   })
   getUserRoles(@Param('id', ParseUUIDPipe) id: string, @Query() query: UserRolesFilterDto) {
     return this.usersService.getUserRoles(id, query);
+  }
+
+  @Get(':id/roles/:roleId')
+  @ApiOperation({
+    summary: 'Consultar una asignación usuario-rol',
+    description:
+      'Devuelve el registro de public.user_roles del usuario y rol indicados, activo o inactivo.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID del usuario', format: 'uuid' })
+  @ApiParam({ name: 'roleId', description: 'UUID del rol', format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Asignación obtenida correctamente' })
+  @ApiResponse({ status: 404, description: 'Usuario o asignación no encontrada' })
+  @ApiResponse({ status: 403, description: 'Permisos insuficientes' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  getUserRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('roleId', ParseUUIDPipe) roleId: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: UserRolesFilterDto) => this.usersService.getUserRoles(id, query),
+      match: (item) => item.role_id === roleId,
+      label: 'UserRole',
+      ids: `${id}/${roleId}`,
+    });
   }
 
   @Get(':id/access-tree')

@@ -26,6 +26,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { CatalogRelationsService } from '../catalog-insights/catalog-relations.service';
 import { DiagramBuilderService } from '../catalog-insights/diagram-builder.service';
+import { findRelationOrThrow } from '../../common/utils/relation-lookup.util';
+import { MenuItemFilterDto } from './dto/menu-item-filter.dto';
+import { NavigationService } from './navigation.service';
 
 @ApiTags('Menus')
 @ApiBearerAuth('JWT-auth')
@@ -34,7 +37,8 @@ import { DiagramBuilderService } from '../catalog-insights/diagram-builder.servi
 export class MenusCatalogController {
   constructor(
     private readonly catalogRelationsService: CatalogRelationsService,
-    private readonly diagramBuilderService: DiagramBuilderService
+    private readonly diagramBuilderService: DiagramBuilderService,
+    private readonly navigationService: NavigationService
   ) {}
 
   @Get(':id/relations')
@@ -58,6 +62,28 @@ export class MenusCatalogController {
   @ApiNotFoundResponse({ description: 'Menú no encontrado.' })
   getRelations(@Param('id', ParseUUIDPipe) id: string, @Query() filters: CatalogFilterDto) {
     return this.catalogRelationsService.getMenuRelations(id, filters);
+  }
+
+  @Get(':id/menuItems/:menuItemId')
+  @Permissions('app_aim', 'resource_iam_navigation', '444')
+  @ApiOperation({ summary: 'Consultar una relación menú-menu item' })
+  @ApiParam({ name: 'id', description: 'UUID del menú', format: 'uuid' })
+  @ApiParam({ name: 'menuItemId', description: 'UUID del menu item', format: 'uuid' })
+  @ApiOkResponse({ description: 'Relación menú-menu item obtenida correctamente.' })
+  @ApiBadRequestResponse({ description: 'Un identificador no es un UUID válido.' })
+  @ApiUnauthorizedResponse({ description: 'Autenticación requerida.' })
+  @ApiForbiddenResponse({ description: 'Permisos insuficientes.' })
+  @ApiNotFoundResponse({ description: 'Menú o relación no encontrada.' })
+  getMenuItem(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('menuItemId', ParseUUIDPipe) menuItemId: string
+  ) {
+    return findRelationOrThrow({
+      load: (query: MenuItemFilterDto) => this.navigationService.findMenuItems(id, query),
+      match: (item) => item.menu_item_id === menuItemId,
+      label: 'MenuMenuItem',
+      ids: `${id}/${menuItemId}`,
+    });
   }
 
   @Get(':id/users')
