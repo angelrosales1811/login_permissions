@@ -102,11 +102,15 @@ describe('NavigationService RoleMenus', () => {
         search: 'home',
       })
     ).resolves.toEqual([
-      expect.objectContaining({
+      {
         id: 'item-id',
         internal_name: 'home',
-        nombre: 'Inicio',
-      }),
+        external_name: 'Inicio',
+        active: false,
+        applicationId: 'app-id',
+        created_by: 'creator-id',
+        ip_creation: '127.0.0.1',
+      },
     ]);
 
     expect(options).toMatchObject({
@@ -118,6 +122,26 @@ describe('NavigationService RoleMenus', () => {
     });
     expect(options).toHaveProperty('where.0.internalName');
     expect(options).toHaveProperty('where.1.externalName');
+  });
+
+  it('maps a menu external name in its response', async () => {
+    menuRepository.findOne.mockResolvedValue(
+      Object.assign(new Menu(), {
+        id: 'menu-id',
+        internalName: 'main',
+        externalName: 'Menú principal',
+        active: true,
+        applicationId: 'app-id',
+      })
+    );
+
+    await expect(service.findMenuById('menu-id')).resolves.toEqual({
+      id: 'menu-id',
+      internal_name: 'main',
+      external_name: 'Menú principal',
+      active: true,
+      applicationId: 'app-id',
+    });
   });
 
   it('builds a permission-independent menu from all active roles', async () => {
@@ -531,13 +555,18 @@ describe('NavigationService RoleMenus', () => {
   });
 
   it('exports the new associations while retaining the legacy menuItems collection', async () => {
-    menuRepository.find.mockResolvedValue([]);
-    menuItemRepository.find.mockResolvedValue([{ id: 'legacy-item' }]);
+    menuRepository.find.mockResolvedValue([
+      { id: 'menu-id', internalName: 'main', externalName: 'Menú principal' },
+    ]);
+    menuItemRepository.find.mockResolvedValue([
+      { id: 'legacy-item', internalName: 'home', externalName: 'Inicio' },
+    ]);
     menuMenuItemRepository.find.mockResolvedValue([{ id: 'association' }]);
     roleMenuRepository.find.mockResolvedValue([]);
 
     await expect(service.exportNavigation('json')).resolves.toMatchObject({
-      menuItems: [{ id: 'legacy-item' }],
+      menus: [{ id: 'menu-id', internal_name: 'main', external_name: 'Menú principal' }],
+      menuItems: [{ id: 'legacy-item', internal_name: 'home', external_name: 'Inicio' }],
       menuItemAssociations: [{ id: 'association' }],
       roleMenus: [],
     });

@@ -17,23 +17,26 @@ Para entidades principales:
 
 1. `id`
 2. `internal_name`
-3. `nombre`
+3. `external_name`, obtenido de la propiedad `externalName` de la entidad y la
+   columna `external_name` de la tabla correspondiente.
 
 Los demas atributos conservan su nombre actual de API, usando snake_case cuando ya
 forman parte del contrato auditado.
 
-Las respuestas de un item asociado a un menu utilizan el nombre principal:
+Las respuestas de las entidades principales de Menu y Menu Item tienen esta forma:
 
 ```json
 {
   "id": "uuid",
   "internal_name": "menu_item_ejemplo",
-  "nombre": "Ejemplo"
+  "external_name": "Ejemplo"
 }
 ```
 
-No se devolvera simultaneamente `internalName`, `externalName`,
+No se devolvera simultaneamente `internalName`, `externalName`, `nombre`,
 `internal_name_item` o `external_name_item`.
+Las respuestas de asociaciones conservan sus propios campos `menu_name` y
+`menu_item_name`.
 
 ## Implementacion
 

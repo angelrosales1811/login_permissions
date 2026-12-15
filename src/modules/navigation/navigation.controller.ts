@@ -538,7 +538,7 @@ export class NavigationController {
     example: {
       id: '550e8400-e29b-41d4-a716-446655440001',
       internal_name: 'menu_item_portfolio_e_home',
-      nombre: 'Inicio',
+      external_name: 'Inicio',
       route: '/',
       icon: 'home',
       active: true,

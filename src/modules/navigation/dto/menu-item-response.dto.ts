@@ -8,7 +8,7 @@ export class MenuItemResponseDto {
   internal_name!: string;
 
   @ApiProperty({ maxLength: 150 })
-  nombre!: string;
+  external_name!: string;
 
   @ApiPropertyOptional({ nullable: true })
   route?: string | null;

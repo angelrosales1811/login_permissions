@@ -8,7 +8,7 @@ export class MenuCRUDResponseDto {
   internal_name!: string;
 
   @ApiProperty()
-  nombre!: string;
+  external_name!: string;
 
   @ApiProperty()
   icon?: string;
