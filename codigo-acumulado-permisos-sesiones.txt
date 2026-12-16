@@ -1,0 +1,522 @@
+
+================================================================================
+ARCHIVO: src\modules\auth\guards\permission.guard.ts
+================================================================================
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+
+import { Reflector } from '@nestjs/core';
+import { Request } from 'express';
+
+import { AUDIT_ACTIONS } from '../../../common/constants/audit-actions.constant';
+import { AUDIT_ENTITIES } from '../../../common/constants/audit-entities.constant';
+import { RequestContextService } from '../../../common/context/request-context.service';
+import { AuditLogService } from '../../../common/services/audit-log.service';
+import { AuthUser } from '../interfaces/auth-user.interface';
+
+interface PermissionMetadata {
+  application: string;
+  resource: string;
+  permissionCode: string;
+}
+
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly requestContextService: RequestContextService,
+    private readonly auditLogService: AuditLogService
+  ) {}
+
+  private hasPermissionLevel(userPermissions: string[], requiredPermission: string): boolean {
+    if (userPermissions.includes('777')) {
+      return true;
+    }
+
+    switch (requiredPermission) {
+      case '444':
+        return userPermissions.some((permission) => ['444', '644', '755'].includes(permission));
+
+      case '644':
+        return userPermissions.some((permission) => ['644', '755'].includes(permission));
+
+      case '755':
+        return userPermissions.includes('755');
+
+      default:
+        return userPermissions.includes(requiredPermission);
+    }
+  }
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const metadata = this.reflector.getAllAndOverride<PermissionMetadata>('permission', [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (metadata === undefined) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<
+      Request & {
+        user: AuthUser;
+      }
+    >();
+
+    const user = request.user;
+
+    const { application, resource, permissionCode } = metadata;
+
+    this.requestContextService.setApplicationId(null);
+
+    this.requestContextService.setModuleName(resource);
+
+    const permissions = user.permissions?.[application];
+
+    if (!permissions) {
+      await this.auditLogService.record({
+        userId: user.id,
+        action: AUDIT_ACTIONS.PERMISSION_DENIED,
+        moduleName: resource,
+        entityName: AUDIT_ENTITIES.USER,
+        recordId: user.id,
+        success: false,
+        newValues: {
+          application,
+          resource,
+          permissionCode,
+          reason: 'APPLICATION_DENIED',
+          endpoint: request.originalUrl,
+          method: request.method,
+        },
+      });
+
+      throw new ForbiddenException('Application denied');
+    }
+
+    const resourcePermissions = permissions[resource];
+
+    if (!resourcePermissions) {
+      await this.auditLogService.record({
+        userId: user.id,
+        action: AUDIT_ACTIONS.PERMISSION_DENIED,
+        moduleName: resource,
+        entityName: AUDIT_ENTITIES.USER,
+        recordId: user.id,
+        success: false,
+        newValues: {
+          application,
+          resource,
+          permissionCode,
+          reason: 'RESOURCE_DENIED',
+          endpoint: request.originalUrl,
+          method: request.method,
+        },
+      });
+      throw new ForbiddenException('Resource denied');
+    }
+
+    const hasPermission = this.hasPermissionLevel(resourcePermissions, permissionCode);
+
+    if (!hasPermission) {
+      await this.auditLogService.record({
+        userId: user.id,
+        action: AUDIT_ACTIONS.PERMISSION_DENIED,
+        moduleName: resource,
+        entityName: AUDIT_ENTITIES.USER,
+        recordId: user.id,
+        success: false,
+        newValues: {
+          application,
+          resource,
+          permissionCode,
+          reason: 'PERMISSION_DENIED',
+
+          endpoint: request.originalUrl,
+
+          method: request.method,
+        },
+      });
+
+      throw new ForbiddenException('Permission denied');
+    }
+
+    return true;
+  }
+}
+
+
+================================================================================
+ARCHIVO: src\modules\auth\decorators\permission.decorator.ts
+================================================================================
+import { SetMetadata } from '@nestjs/common';
+
+export const PERMISSION_KEY = 'permission';
+
+export const Permissions = (application: string, resource: string, permissionCode: string) =>
+  SetMetadata(PERMISSION_KEY, {
+    application,
+    resource,
+    permissionCode,
+  });
+
+
+================================================================================
+ARCHIVO: src\security\decorators\permission.decorator.ts
+================================================================================
+[Archivo vacío]
+
+
+================================================================================
+ARCHIVO: src\modules\auth\interfaces\jwt-payload.interface.ts
+================================================================================
+export interface JwtPayload {
+  sub: string;
+  uid: string;
+  email: string;
+  sessionId: string;
+
+  roles?: string[];
+
+  permissions?: Record<string, Record<string, string[]>>;
+}
+
+
+================================================================================
+ARCHIVO: src\modules\auth\strategies\jwt.strategy.ts
+================================================================================
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { PassportStrategy } from '@nestjs/passport';
+
+import { ExtractJwt, Strategy } from 'passport-jwt';
+
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { RolesService } from '../../roles/roles.service';
+import { UserSession } from '../entities/user-session.entity';
+import { JwtPayload } from '../interfaces/jwt-payload.interface';
+
+@Injectable()
+export class JwtStrategy extends PassportStrategy(Strategy) {
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly rolesService: RolesService,
+    @InjectRepository(UserSession)
+    private readonly sessionRepository: Repository<UserSession>
+  ) {
+    super({
+      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+
+      ignoreExpiration: false,
+
+      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
+    });
+  }
+
+  async validate(payload: JwtPayload) {
+    const session = await this.sessionRepository.findOne({
+      where: {
+        id: payload.sessionId,
+        user_id: payload.sub,
+        active: true,
+      },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException('Sesión inválida');
+    }
+    const roles = await this.rolesService.getUserRoles(payload.sub);
+
+    return {
+      id: payload.sub,
+      uid: payload.uid,
+      email: payload.email,
+      sessionId: payload.sessionId,
+      roles: payload.roles ?? roles,
+      permissions: payload.permissions ?? {},
+    };
+  }
+}
+
+
+================================================================================
+ARCHIVO: src\modules\sessions\sessions.controller.ts
+================================================================================
+import { Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { AuthService } from '../auth/auth.service';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Permissions } from '../auth/decorators/permission.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { AuthUser } from '../auth/interfaces/auth-user.interface';
+import { SessionsService } from './sessions.service';
+
+@ApiTags('Sessions')
+@ApiBearerAuth('JWT-auth')
+@Controller('sessions')
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+export class SessionsController {
+  constructor(
+    private readonly sessionsService: SessionsService,
+    private readonly authService: AuthService
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: 'Listar sesiones',
+    description: 'Obtiene el historial de sesiones para consulta y auditoría.',
+  })
+  @ApiResponse({ status: 200, description: 'Historial de sesiones obtenido correctamente' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  findAll() {
+    return this.sessionsService.findAll();
+  }
+
+  @Get('active')
+  @ApiOperation({
+    summary: 'Listar sesiones activas',
+    description: 'Obtiene las sesiones actualmente activas.',
+  })
+  @ApiResponse({ status: 200, description: 'Sesiones activas obtenidas correctamente' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  findActive() {
+    return this.sessionsService.findActive();
+  }
+
+  @Get('stats')
+  @ApiOperation({
+    summary: 'Consultar estadísticas de sesiones',
+    description: 'Obtiene los totales de sesiones registradas, activas e inactivas.',
+  })
+  @ApiResponse({ status: 200, description: 'Estadísticas de sesiones obtenidas correctamente' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  getStats() {
+    return this.sessionsService.getStats();
+  }
+
+  @Get('me')
+  @ApiOperation({
+    summary: 'Consultar mis sesiones',
+    description: 'Obtiene el historial de sesiones del usuario autenticado.',
+  })
+  @ApiResponse({ status: 200, description: 'Sesiones del usuario obtenidas correctamente' })
+  findMySessions(@CurrentUser() user: AuthUser) {
+    return this.sessionsService.findByUser(user.id);
+  }
+
+  @Get(':id')
+  @ApiOperation({
+    summary: 'Consultar sesión',
+    description: 'Obtiene una sesión por su identificador.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID de la sesión' })
+  @ApiResponse({ status: 200, description: 'Sesión obtenida correctamente' })
+  @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
+  @Permissions('app_aim', 'resource_iam_users', '444')
+  findOne(@Param('id') id: string) {
+    return this.sessionsService.findOne(id);
+  }
+
+  @Patch(':id/revoke')
+  @ApiOperation({
+    summary: 'Revocar sesión',
+    description: 'Delega en AuthService la revocación de la sesión y sus refresh tokens.',
+  })
+  @ApiParam({ name: 'id', description: 'UUID de la sesión' })
+  @ApiResponse({ status: 200, description: 'Sesión revocada correctamente' })
+  @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
+  @ApiResponse({ status: 400, description: 'La sesión ya no está activa' })
+  @Permissions('app_aim', 'resource_iam_users', '777')
+  async revoke(@Param('id') id: string) {
+    const session = await this.sessionsService.findOne(id);
+
+    return this.authService.logout(session.user_id, session.id);
+  }
+}
+
+
+================================================================================
+ARCHIVO: src\modules\sessions\sessions.service.ts
+================================================================================
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { UserSession } from '../auth/entities/user-session.entity';
+
+@Injectable()
+export class SessionsService {
+  constructor(
+    @InjectRepository(UserSession)
+    private readonly sessionRepository: Repository<UserSession>
+  ) {}
+
+  findAll(): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      order: {
+        login_at: 'DESC',
+      },
+    });
+  }
+
+  findActive(): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      where: {
+        active: true,
+      },
+      order: {
+        login_at: 'DESC',
+      },
+    });
+  }
+
+  async findOne(id: string): Promise<UserSession> {
+    const session = await this.sessionRepository.findOne({
+      where: {
+        id,
+      },
+    });
+
+    if (!session) {
+      throw new NotFoundException(`Session ${id} not found`);
+    }
+
+    return session;
+  }
+
+  findByUser(userId: string): Promise<UserSession[]> {
+    return this.sessionRepository.find({
+      where: {
+        user_id: userId,
+      },
+      order: {
+        login_at: 'DESC',
+      },
+    });
+  }
+
+  async getStats(): Promise<{ total: number; active: number; inactive: number }> {
+    const [total, active] = await Promise.all([
+      this.sessionRepository.count(),
+      this.sessionRepository.count({
+        where: {
+          active: true,
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      active,
+      inactive: total - active,
+    };
+  }
+}
+
+
+================================================================================
+ARCHIVO: src\modules\sessions\sessions.module.ts
+================================================================================
+import { forwardRef, Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { UserSession } from '../auth/entities/user-session.entity';
+import { SessionsService } from './sessions.service';
+import { SessionsController } from './sessions.controller';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([UserSession]), forwardRef(() => AuthModule)],
+  controllers: [SessionsController],
+  providers: [SessionsService, JwtAuthGuard, PermissionsGuard],
+  exports: [SessionsService],
+})
+export class SessionsModule {}
+
+
+================================================================================
+ARCHIVO: src\modules\auth\auth.module.ts
+================================================================================
+import { Module } from '@nestjs/common';
+
+import { ConfigService } from '@nestjs/config';
+
+import { JwtModule } from '@nestjs/jwt';
+
+import { PassportModule } from '@nestjs/passport';
+
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthController } from './auth.controller';
+import { AuthService } from './auth.service';
+
+import { Application } from '../applications/entities/application.entity';
+import { AuditLog } from '../audit/entities/audit-log.entity';
+import { Permission } from '../permissions/entities/permission.entity';
+import { Resource } from '../resources/entities/resource.entity';
+import { RolePermission } from '../roles/entities/role-permission.entity';
+
+import { Role } from '../roles/entities/role.entity';
+import { UserRole } from '../roles/entities/user-role.entity';
+import { RolesModule } from '../roles/roles.module';
+import { RefreshToken } from './entities/refresh-token.entity';
+import { UserSession } from './entities/user-session.entity';
+import { RolesGuard } from './guards/roles.guard';
+import { JwtStrategy } from './strategies/jwt.strategy';
+
+import { PermissionCache } from '../permissions/entities/permission-cache.entity';
+
+import { NavigationModule } from '../navigation/navigation.module';
+import { PermissionCacheService } from '../permissions/permission-cache.service';
+import { UserProfile } from '../users/entities/user-profile.entity';
+import { PermissionsGuard } from './guards/permission.guard';
+
+@Module({
+  imports: [
+    PassportModule,
+    // SupabaseModule,
+    RolesModule,
+    TypeOrmModule.forFeature([
+      UserSession,
+      RefreshToken,
+      AuditLog,
+      UserRole,
+      Role,
+      RolePermission,
+      Permission,
+      Resource,
+      Application,
+      PermissionCache,
+      UserProfile,
+    ]),
+    NavigationModule,
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        secret: configService.get('JWT_SECRET'),
+
+        signOptions: {
+          expiresIn: configService.get('JWT_EXPIRES_IN'),
+        },
+      }),
+    }),
+  ],
+
+  controllers: [AuthController],
+
+  providers: [AuthService, RolesGuard, PermissionsGuard, JwtStrategy, PermissionCacheService],
+
+  exports: [AuthService, JwtModule, PassportModule],
+})
+export class AuthModule {}
+
+
+================================================================================
+ARCHIVO: src\security\security.module.ts
+================================================================================
+import { Module } from '@nestjs/common';
+
+@Module({})
+export class SecurityModule {}
