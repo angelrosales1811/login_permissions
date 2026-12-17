@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 
 import {
   ApiBearerAuth,
@@ -92,9 +93,13 @@ export class AuthController {
   })
   googleCallback(
     @Body()
-    dto: GoogleCallbackDto
+    dto: GoogleCallbackDto,
+    @Req() request: Request
   ) {
-    return this.authService.googleCallback(dto.accessToken);
+    return this.authService.googleCallback(dto.accessToken, {
+      ip: request.ip ?? request.socket.remoteAddress,
+      user_agent: request.get('user-agent'),
+    });
   }
 
   @Post('login')
@@ -152,8 +157,11 @@ export class AuthController {
     status: 500,
     description: 'Error interno del servidor.',
   })
-  login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  login(@Body() loginDto: LoginDto, @Req() request: Request) {
+    return this.authService.login(loginDto, {
+      ip: request.ip ?? request.socket.remoteAddress,
+      user_agent: request.get('user-agent'),
+    });
   }
 
   @Get('me')

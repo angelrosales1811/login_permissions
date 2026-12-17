@@ -1,0 +1,57 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { MenuMenuItemsService } from './menu-menu-items.service';
+import { NavigationController } from './navigation.controller';
+import { NavigationService } from './navigation.service';
+
+describe('Navigation history date filters over HTTP', () => {
+  let app: INestApplication<App>;
+  const service = { getNavigationHistory: jest.fn().mockResolvedValue({ items: [] }) };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [NavigationController],
+      providers: [
+        { provide: NavigationService, useValue: service },
+        { provide: MenuMenuItemsService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true })
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('accepts date filters, validates their format and documents them', async () => {
+    await request(app.getHttpServer())
+      .get('/navigation/history?startDate=2026-12-01&endDate=2026-12-31')
+      .expect(200);
+    expect(service.getNavigationHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ startDate: '2026-12-01', endDate: '2026-12-31' })
+    );
+    await request(app.getHttpServer()).get('/navigation/history?endDate=2026-02-29').expect(400);
+
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    expect(document.paths['/navigation/history'].get?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'startDate', required: false }),
+        expect.objectContaining({ name: 'endDate', required: false }),
+      ])
+    );
+  });
+});

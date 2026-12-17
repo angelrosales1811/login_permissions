@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -104,5 +105,44 @@ describe('MonitoringController HTTP integration', () => {
     await request(app.getHttpServer())
       .get('/api/v1/monitoring/catalogs/recent?unexpected=true')
       .expect(400);
+  });
+
+  it('accepts explicit UTC dates on every period endpoint and rejects invalid dates', async () => {
+    for (const path of [
+      '/monitoring/users/active',
+      '/monitoring/users/top',
+      '/monitoring/users/inactive',
+      '/monitoring/catalogs/top-used',
+      '/monitoring/applications/top-used',
+      '/monitoring/catalogs/recent',
+    ]) {
+      await request(app.getHttpServer())
+        .get(`/api/v1${path}?startDate=2026-12-01&endDate=2026-12-31`)
+        .expect(200);
+      await request(app.getHttpServer()).get(`/api/v1${path}?startDate=2026-02-29`).expect(400);
+    }
+    expect(usersService.getActiveUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ startDate: '2026-12-01', endDate: '2026-12-31' })
+    );
+  });
+
+  it('documents the date parameters on Monitoring period endpoints', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    for (const path of [
+      '/api/v1/monitoring/users/active',
+      '/api/v1/monitoring/users/top',
+      '/api/v1/monitoring/users/inactive',
+      '/api/v1/monitoring/catalogs/top-used',
+      '/api/v1/monitoring/applications/top-used',
+      '/api/v1/monitoring/catalogs/recent',
+    ]) {
+      const parameters = document.paths[path].get?.parameters ?? [];
+      expect(parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'startDate', required: false }),
+          expect.objectContaining({ name: 'endDate', required: false }),
+        ])
+      );
+    }
   });
 });

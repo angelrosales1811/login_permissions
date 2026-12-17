@@ -92,6 +92,13 @@ flowchart TD
 
 Los valores `roles: string[]` de JWT y el antiguo `RolesGuard` comparan nombres globales y no expresan aplicación. No se encontraron rutas actuales con `@Roles(...)`; la autorización de endpoints existente utiliza `PermissionsGuard`. No usar roles por nombre como autorización multiaplicación nueva; cualquier futura adopción del guard debe incorporar identidad/scope de aplicación.
 
+## Administración de sesiones
+
+- `GET /sessions/me` requiere autenticación y devuelve únicamente las sesiones del usuario autenticado. Las listas generales, activas, estadísticas y el detalle requieren lectura sobre `app_aim/resource_iam_user_sessions` (`444`, `644`, `755` o `777`).
+- `PATCH /sessions/:id/revoke` requiere `777` sobre ese recurso y no permite revocar la sesión actual. El cierre de sesión normal mantiene su flujo independiente.
+- Los permisos se incorporan al JWT desde `permission_cache` al iniciar sesión o renovar el token. Después de cambiar asignaciones y actualizar la caché, puede ser necesario renovar el JWT y recargar la aplicación o iniciar sesión de nuevo para actualizar también el perfil usado por la interfaz.
+- El borrador `database/migrations/DRAFT-user-sessions-resource.sql` no debe ejecutarse sin aprobación y respaldo. Incluye la estrategia de reversión; no asigna permisos ni modifica relaciones IAM.
+
 ## Contratos HTTP
 
 | Operación | Contrato |

@@ -62,7 +62,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar usuarios con actividad reciente',
     description:
-      'Considera inicios de sesión y accesos API exitosos de perfiles activos; excluye los accesos a Monitoring.',
+      'Considera inicios de sesión y accesos API exitosos de perfiles activos; incluye user_email. startDate/endDate sustituyen days.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
@@ -78,7 +78,8 @@ export class MonitoringController {
   @Get('users/top')
   @ApiOperation({
     summary: 'Consultar usuarios más activos',
-    description: 'Ordena perfiles activos por sesiones iniciadas durante el intervalo.',
+    description:
+      'Ordena perfiles activos por sesiones; incluye user_email. startDate/endDate sustituyen days.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
@@ -95,7 +96,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar usuarios activos sin actividad reciente',
     description:
-      'Excluye perfiles desactivados. Si nunca hubo actividad, lastAccess es null y la edad se calcula desde created_at cuando existe.',
+      'Perfiles activos sin actividad durante el intervalo; incluye user_email. startDate/endDate sustituyen days.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
@@ -137,7 +138,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar categorías y rutas API más utilizadas',
     description:
-      'Cuenta accesos HTTP exitosos por categoría y ruta normalizada; no mide lecturas individuales de registros.',
+      'Cuenta accesos HTTP exitosos por categoría y ruta normalizada; startDate/endDate sustituyen days.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
@@ -151,7 +152,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar aplicaciones con más actividad API',
     description:
-      'Agrupa accesos registrados por aplicación. El resultado representa tráfico de esta API, no telemetría de frontend.',
+      'Agrupa accesos por aplicación; startDate/endDate sustituyen days. No es telemetría de frontend.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
@@ -167,7 +168,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar catálogos creados recientemente',
     description:
-      'Incluye registros activos e inactivos creados dentro de la ventana; omite registros sin created_at.',
+      'Incluye registros creados en la ventana; startDate/endDate sustituyen days. Omite registros sin created_at.',
   })
   @ApiQuery({ name: 'days', required: false, type: Number, example: 30 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 100 })

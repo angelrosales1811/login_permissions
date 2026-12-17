@@ -28,7 +28,7 @@
 | FASE 0.2.2 — Consulta de relaciones | `GET /applications/:id/relations`, `/roles/:id/relations`, `/modules/:id/relations`, `/resources/:id/relations`, `/permissions/:id/relations`, `/menus/:id/relations` | Completada |
 | FASE 0.2.3 — Usuarios relacionados | `GET /applications/:id/users`, `/roles/:id/users`, `/menus/:id/users` | Completada |
 | FASE 0.7 — Diagramación base (capa API) | `GET /applications/:id/diagram`, `/roles/:id/diagram`, `/modules/:id/diagram`, `/resources/:id/diagram`, `/menus/:id/diagram` | Implementada |
-| FASE 0.3 — Protección contra reemplazos accidentales | Asignación individual y estado para UserRoles, RoleModules, RolePermissions, ModuleResources y MenuPermissions; impactos previos en los cinco `PUT`; reemplazos diferenciales y auditoría | Completada |
+| FASE 0.3 — Protección contra reemplazos accidentales | Asignación individual y estado para UserRoles, RoleModules, RolePermissions y ModuleResources; impactos previos, reemplazos diferenciales y auditoría | Completada; administración de MenuPermissions retirada |
 
 ## Cobertura adicional
 
@@ -40,7 +40,7 @@
 | Navigation | Menú del usuario autenticado, simulación por usuario/rol, módulos efectivos por rol, historial y exportación |
 | Users | Consulta individual con roles, estado y sesiones; asignación/reemplazo de roles y tres árboles de diagnóstico |
 | Catálogos | Relaciones y diagramas agregados; usuarios relacionados para Applications, Roles y Menus |
-| FASE 0.3 | `POST /users/:id/roles/impact`, `POST /roles/:id/modules/impact`, `POST /roles/:id/permissions/impact`, `POST /modules/:id/resources/impact`, `POST /menus/:id/permissions/impact`; asociación individual de permisos a MenuItems activos desde la ruta de Menu |
+| FASE 0.3 | `POST /users/:id/roles/impact`, `POST /roles/:id/modules/impact`, `POST /roles/:id/permissions/impact`, `POST /modules/:id/resources/impact`; las rutas de permisos bajo `/menus` fueron retiradas |
 
 ## Resultado
 

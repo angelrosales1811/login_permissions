@@ -14,7 +14,7 @@ import {
   MonitoringPeriodLimitQueryDto,
   MonitoringRecentQueryDto,
 } from '../dto/monitoring-query.dto';
-import { formatMonitoringDate } from '../monitoring-date.util';
+import { formatMonitoringDate, getMonitoringRange } from '../monitoring-date.util';
 
 interface ApplicationCatalogRaw {
   application_id: string;
@@ -421,6 +421,7 @@ export class MonitoringCatalogsService {
   }
 
   async getTopUsed(query: MonitoringPeriodLimitQueryDto): Promise<MonitoringTopUsedResponseDto> {
+    const range = getMonitoringRange(query, query.days);
     const rows = await this.dataSource.query<TopUsedRaw[]>(
       `SELECT
         COALESCE(NULLIF(module_name, ''), 'UNKNOWN') AS entity_type,
@@ -433,7 +434,7 @@ export class MonitoringCatalogsService {
         COUNT(*)::int AS hits,
         MAX(created_at) AS last_access
       FROM security.user_access_log
-      WHERE created_at >= $1
+      WHERE ${range.explicit ? '($1::timestamptz IS NULL OR created_at >= $1) AND ($4::timestamptz IS NULL OR created_at < $4)' : 'created_at >= $1'}
         AND action = $2
         AND COALESCE(module_name, '') NOT IN ('MONITORING', 'resource_monitoring')
         AND COALESCE(endpoint, '') NOT LIKE '%/monitoring/%'
@@ -449,7 +450,12 @@ export class MonitoringCatalogsService {
       GROUP BY entity_type, entity_name
       ORDER BY hits DESC, last_access DESC, entity_type, entity_name
       LIMIT $3`,
-      [this.cutoff(query.days), AUDIT_ACTIONS.ACCESS, query.limit]
+      [
+        range.start,
+        AUDIT_ACTIONS.ACCESS,
+        query.limit,
+        ...(range.explicit ? [range.endExclusive] : []),
+      ]
     );
 
     return {
@@ -467,6 +473,7 @@ export class MonitoringCatalogsService {
   async getTopUsedApplications(
     query: MonitoringPeriodLimitQueryDto
   ): Promise<MonitoringApplicationsUsageResponseDto> {
+    const range = getMonitoringRange(query, query.days);
     const rows = await this.dataSource.query<ApplicationUsageRaw[]>(
       `SELECT
         application.id AS application_id,
@@ -477,14 +484,19 @@ export class MonitoringCatalogsService {
       FROM security.user_access_log access_log
       INNER JOIN public.applications application
         ON application.id = access_log.application_id
-      WHERE access_log.created_at >= $1
+      WHERE ${range.explicit ? '($1::timestamptz IS NULL OR access_log.created_at >= $1) AND ($4::timestamptz IS NULL OR access_log.created_at < $4)' : 'access_log.created_at >= $1'}
         AND access_log.action = $2
         AND COALESCE(access_log.module_name, '') NOT IN ('MONITORING', 'resource_monitoring')
         AND COALESCE(access_log.endpoint, '') NOT LIKE '%/monitoring/%'
       GROUP BY application.id, application.code, application.name
       ORDER BY hits DESC, last_access DESC, application.name, application.id
       LIMIT $3`,
-      [this.cutoff(query.days), AUDIT_ACTIONS.ACCESS, query.limit]
+      [
+        range.start,
+        AUDIT_ACTIONS.ACCESS,
+        query.limit,
+        ...(range.explicit ? [range.endExclusive] : []),
+      ]
     );
 
     return {
@@ -501,6 +513,7 @@ export class MonitoringCatalogsService {
   }
 
   async getRecent(query: MonitoringRecentQueryDto): Promise<MonitoringRecentCatalogResponseDto> {
+    const range = getMonitoringRange(query, query.days);
     const rows = await this.dataSource.query<RecentCatalogRaw[]>(
       `WITH recent_catalog AS (
         SELECT 'applications'::text AS entity_type, name, created_at, COALESCE(active, FALSE) AS active, id::text AS id
@@ -531,10 +544,10 @@ export class MonitoringCatalogsService {
         FLOOR(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - created_at)) / 86400)::int AS days_ago,
         active
       FROM recent_catalog
-      WHERE created_at >= $1 AND created_at <= CURRENT_TIMESTAMP
+      WHERE ${range.explicit ? '($1::timestamptz IS NULL OR created_at >= $1) AND ($3::timestamptz IS NULL OR created_at < $3)' : 'created_at >= $1 AND created_at <= CURRENT_TIMESTAMP'}
       ORDER BY created_at DESC, entity_type, id
       LIMIT $2`,
-      [this.cutoff(query.days), query.limit]
+      [range.start, query.limit, ...(range.explicit ? [range.endExclusive] : [])]
     );
 
     return {
@@ -548,9 +561,5 @@ export class MonitoringCatalogsService {
         active: row.active,
       })),
     };
-  }
-
-  private cutoff(days: number): Date {
-    return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   }
 }

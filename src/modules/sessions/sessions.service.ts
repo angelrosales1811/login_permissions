@@ -1,7 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { And, FindOptionsWhere, LessThan, MoreThanOrEqual, Repository } from 'typeorm';
+import { applyDateRange, getDateRange } from '../../common/utils/date-range.util';
 import { UserSession } from '../auth/entities/user-session.entity';
+import { UserProfile } from '../users/entities/user-profile.entity';
+import { SessionQueryDto } from './dto/session-query.dto';
+
+type SessionWithEmail = UserSession & { user_email: string | null };
 
 @Injectable()
 export class SessionsService {
@@ -10,23 +15,49 @@ export class SessionsService {
     private readonly sessionRepository: Repository<UserSession>
   ) {}
 
-  findAll(): Promise<UserSession[]> {
-    return this.sessionRepository.find({
-      order: {
-        login_at: 'DESC',
-      },
-    });
+  async findAll(filters: SessionQueryDto = {}): Promise<SessionWithEmail[]> {
+    return this.listSessions(filters);
   }
 
-  findActive(): Promise<UserSession[]> {
-    return this.sessionRepository.find({
-      where: {
-        active: true,
-      },
-      order: {
-        login_at: 'DESC',
-      },
-    });
+  private async listSessions(
+    filters: SessionQueryDto,
+    criteria?: { active?: boolean; userId?: string }
+  ): Promise<SessionWithEmail[]> {
+    const query = this.sessionRepository
+      .createQueryBuilder('session')
+      .leftJoin(UserProfile, 'profile', 'profile.id = session.user_id')
+      .addSelect('profile.email', 'user_email')
+      .orderBy('session.login_at', 'DESC');
+
+    if (criteria?.active !== undefined) {
+      query.andWhere('session.active = :active', { active: criteria.active });
+    }
+    if (criteria?.userId) {
+      query.andWhere('session.user_id = :userId', { userId: criteria.userId });
+    }
+    applyDateRange(query, 'session.login_at', filters);
+
+    const { entities, raw } = await query.getRawAndEntities<{
+      session_id: string;
+      user_email: string | null;
+    }>();
+
+    const emails = new Map(raw.map((row) => [row.session_id, row.user_email]));
+    return entities.map((session) => ({
+      ...session,
+      user_email: emails.get(session.id) ?? null,
+    }));
+  }
+
+  findActive(filters: SessionQueryDto = {}): Promise<SessionWithEmail[]> {
+    return this.listSessions(filters, { active: true });
+  }
+
+  findOwn(userId: string, filters: SessionQueryDto = {}): Promise<SessionWithEmail[]> {
+    if (!userId) {
+      throw new UnauthorizedException('Usuario autenticado no disponible');
+    }
+    return this.listSessions(filters, { userId });
   }
 
   async findOne(id: string): Promise<UserSession> {
@@ -54,11 +85,23 @@ export class SessionsService {
     });
   }
 
-  async getStats(): Promise<{ total: number; active: number; inactive: number }> {
+  async getStats(
+    filters: SessionQueryDto = {}
+  ): Promise<{ total: number; active: number; inactive: number }> {
+    const { start, endExclusive } = getDateRange(filters);
+    const where: FindOptionsWhere<UserSession> = {};
+    if (start && endExclusive) {
+      where.login_at = And(MoreThanOrEqual(start), LessThan(endExclusive));
+    } else if (start) {
+      where.login_at = MoreThanOrEqual(start);
+    } else if (endExclusive) {
+      where.login_at = LessThan(endExclusive);
+    }
     const [total, active] = await Promise.all([
-      this.sessionRepository.count(),
+      this.sessionRepository.count({ where }),
       this.sessionRepository.count({
         where: {
+          ...where,
           active: true,
         },
       }),

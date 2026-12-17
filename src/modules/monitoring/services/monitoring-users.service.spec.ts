@@ -105,4 +105,68 @@ describe('MonitoringUsersService', () => {
       daysWithoutActivity: null,
     });
   });
+
+  it.each(['getActiveUsers', 'getTopUsers'] as const)(
+    '%s uses the requested range instead of days and returns user_email',
+    async (method) => {
+      query.mockResolvedValue([
+        {
+          total: 1,
+          user_id: 'user-1',
+          email: 'user@example.test',
+          sessions: 1,
+          last_access: null,
+        },
+      ]);
+      const filters = Object.assign(new MonitoringPeriodPageQueryDto(), {
+        startDate: '2024-02-29',
+        endDate: '2024-02-29',
+        days: 7,
+      });
+      const result = await service[method](filters);
+      expect(result.items[0].user_email).toBe('user@example.test');
+      expect(query.mock.calls[0][0]).toContain('login_at < $7');
+      expect(query.mock.calls[0][0]).toContain('created_at < $7');
+      expect(query.mock.calls[0][1]).toEqual([
+        new Date('2024-02-29T00:00:00.000Z'),
+        'ACCESS',
+        'MONITORING',
+        'resource_monitoring',
+        25,
+        0,
+        new Date('2024-03-01T00:00:00.000Z'),
+      ]);
+    }
+  );
+
+  it('selects users with no activity inside an open-ended range', async () => {
+    query.mockResolvedValue([]);
+    await service.getInactiveUsers(
+      Object.assign(new MonitoringPeriodPageQueryDto(), {
+        endDate: '2026-12-31',
+      })
+    );
+    expect(query.mock.calls[0][0]).toContain('AND NOT EXISTS');
+    expect(query.mock.calls[0][1]).toEqual([
+      null,
+      'ACCESS',
+      'MONITORING',
+      'resource_monitoring',
+      25,
+      0,
+      new Date('2027-01-01T00:00:00.000Z'),
+    ]);
+  });
+
+  it('rejects a reversed range without querying the database', async () => {
+    await expect(
+      service.getActiveUsers(
+        Object.assign(new MonitoringPeriodPageQueryDto(), {
+          startDate: '2026-12-02',
+          endDate: '2026-12-01',
+        })
+      )
+    ).rejects.toThrow('startDate no puede ser posterior a endDate');
+    expect(query).not.toHaveBeenCalled();
+  });
 });

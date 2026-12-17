@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { DateRangeQueryDto } from '../../../common/dto/date-range-query.dto';
 
-export class MonitoringPeriodQueryDto {
+export class MonitoringPeriodQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({ default: 30, minimum: 1, maximum: 365 })
   @IsOptional()
   @Type(() => Number)

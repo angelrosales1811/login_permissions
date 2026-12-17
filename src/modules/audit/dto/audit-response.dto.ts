@@ -7,6 +7,9 @@ export class AuditResponseDto {
   @ApiPropertyOptional({ example: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b' })
   userId?: string;
 
+  @ApiProperty({ type: String, nullable: true })
+  user_email!: string | null;
+
   @ApiProperty({ example: 'IAM' })
   moduleName?: string;
 

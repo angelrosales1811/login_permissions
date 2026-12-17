@@ -3,8 +3,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsString } from 'class-validator';
 
 import { Type } from 'class-transformer';
+import { DateRangeQueryDto } from '../../../common/dto/date-range-query.dto';
 
-export class UserAccessHistoryQueryDto {
+export class UserAccessHistoryQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({
     description: 'Usuario a consultar',
   })

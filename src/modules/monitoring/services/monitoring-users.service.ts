@@ -7,7 +7,7 @@ import {
   MonitoringUsersResponseDto,
 } from '../dto/monitoring-response.dto';
 import { MonitoringPeriodPageQueryDto } from '../dto/monitoring-query.dto';
-import { formatMonitoringDate } from '../monitoring-date.util';
+import { formatMonitoringDate, getMonitoringRange } from '../monitoring-date.util';
 
 interface UserActivityRaw {
   total: number | string;
@@ -28,17 +28,17 @@ interface InactiveUserRaw {
 const ACTIVITY_MODULE = 'MONITORING';
 const MONITORING_RESOURCE = 'resource_monitoring';
 
-const PERIOD_ACTIVITY_CTES = `
+const periodActivityCtes = (explicit: boolean) => `
   WITH session_activity AS (
     SELECT user_id, COUNT(*)::int AS sessions, MAX(login_at) AS last_session
     FROM public.user_sessions
-    WHERE login_at >= $1
+    WHERE ${explicit ? '($1::timestamptz IS NULL OR login_at >= $1) AND ($7::timestamptz IS NULL OR login_at < $7)' : 'login_at >= $1'}
     GROUP BY user_id
   ),
   access_activity AS (
     SELECT user_id, MAX(created_at) AS last_access
     FROM security.user_access_log
-    WHERE created_at >= $1
+    WHERE ${explicit ? '($1::timestamptz IS NULL OR created_at >= $1) AND ($7::timestamptz IS NULL OR created_at < $7)' : 'created_at >= $1'}
       AND user_id IS NOT NULL
       AND action = $2
       AND COALESCE(module_name, '') NOT IN ($3, $4)
@@ -86,10 +86,10 @@ export class MonitoringUsersService {
   constructor(private readonly dataSource: DataSource) {}
 
   async getActiveUsers(query: MonitoringPeriodPageQueryDto): Promise<MonitoringUsersResponseDto> {
-    const cutoff = this.cutoff(query.days);
+    const range = getMonitoringRange(query, query.days);
     const offset = (query.page - 1) * query.limit;
     const rows = await this.dataSource.query<UserActivityRaw[]>(
-      `${PERIOD_ACTIVITY_CTES}
+      `${periodActivityCtes(range.explicit)}
       SELECT
         COUNT(*) OVER()::int AS total,
         profile.id AS user_id,
@@ -98,10 +98,18 @@ export class MonitoringUsersService {
         activity.last_activity AS last_access
       FROM activity
       INNER JOIN public.user_profiles profile ON profile.id = activity.user_id
-      WHERE profile.active IS TRUE AND activity.last_activity >= $1
+      WHERE profile.active IS TRUE ${range.explicit ? '' : 'AND activity.last_activity >= $1'}
       ORDER BY activity.last_activity DESC, profile.id
       LIMIT $5 OFFSET $6`,
-      [cutoff, AUDIT_ACTIONS.ACCESS, ACTIVITY_MODULE, MONITORING_RESOURCE, query.limit, offset]
+      [
+        range.start,
+        AUDIT_ACTIONS.ACCESS,
+        ACTIVITY_MODULE,
+        MONITORING_RESOURCE,
+        query.limit,
+        offset,
+        ...(range.explicit ? [range.endExclusive] : []),
+      ]
     );
 
     return {
@@ -113,6 +121,7 @@ export class MonitoringUsersService {
       items: rows.map((row) => ({
         userId: row.user_id,
         email: row.email,
+        user_email: row.email,
         sessions: Number(row.sessions),
         lastAccess: this.formatDateOrNull(row.last_access),
       })),
@@ -120,10 +129,10 @@ export class MonitoringUsersService {
   }
 
   async getTopUsers(query: MonitoringPeriodPageQueryDto): Promise<MonitoringTopUsersResponseDto> {
-    const cutoff = this.cutoff(query.days);
+    const range = getMonitoringRange(query, query.days);
     const offset = (query.page - 1) * query.limit;
     const rows = await this.dataSource.query<UserActivityRaw[]>(
-      `${PERIOD_ACTIVITY_CTES}
+      `${periodActivityCtes(range.explicit)}
       SELECT
         COUNT(*) OVER()::int AS total,
         profile.id AS user_id,
@@ -132,10 +141,18 @@ export class MonitoringUsersService {
         activity.last_activity AS last_access
       FROM activity
       INNER JOIN public.user_profiles profile ON profile.id = activity.user_id
-      WHERE profile.active IS TRUE AND activity.last_activity >= $1
+      WHERE profile.active IS TRUE ${range.explicit ? '' : 'AND activity.last_activity >= $1'}
       ORDER BY activity.sessions DESC, activity.last_activity DESC, profile.id
       LIMIT $5 OFFSET $6`,
-      [cutoff, AUDIT_ACTIONS.ACCESS, ACTIVITY_MODULE, MONITORING_RESOURCE, query.limit, offset]
+      [
+        range.start,
+        AUDIT_ACTIONS.ACCESS,
+        ACTIVITY_MODULE,
+        MONITORING_RESOURCE,
+        query.limit,
+        offset,
+        ...(range.explicit ? [range.endExclusive] : []),
+      ]
     );
 
     return {
@@ -148,6 +165,7 @@ export class MonitoringUsersService {
         rank: offset + index + 1,
         userId: row.user_id,
         email: row.email,
+        user_email: row.email,
         sessions: Number(row.sessions),
         lastAccess: this.formatDateOrNull(row.last_access),
       })),
@@ -157,7 +175,7 @@ export class MonitoringUsersService {
   async getInactiveUsers(
     query: MonitoringPeriodPageQueryDto
   ): Promise<MonitoringInactiveUsersResponseDto> {
-    const cutoff = this.cutoff(query.days);
+    const range = getMonitoringRange(query, query.days);
     const offset = (query.page - 1) * query.limit;
     const rows = await this.dataSource.query<InactiveUserRaw[]>(
       `${HISTORY_ACTIVITY_CTES}
@@ -176,10 +194,34 @@ export class MonitoringUsersService {
       FROM public.user_profiles profile
       LEFT JOIN activity ON activity.user_id = profile.id
       WHERE profile.active IS TRUE
-        AND (activity.last_activity IS NULL OR activity.last_activity < $1)
+        ${
+          range.explicit
+            ? `AND NOT EXISTS (
+          SELECT 1 FROM public.user_sessions s
+          WHERE s.user_id = profile.id
+            AND ($1::timestamptz IS NULL OR s.login_at >= $1)
+            AND ($7::timestamptz IS NULL OR s.login_at < $7)
+          UNION ALL
+          SELECT 1 FROM security.user_access_log a
+          WHERE a.user_id = profile.id AND a.action = $2
+            AND COALESCE(a.module_name, '') NOT IN ($3, $4)
+            AND COALESCE(a.endpoint, '') NOT LIKE '%/monitoring/%'
+            AND ($1::timestamptz IS NULL OR a.created_at >= $1)
+            AND ($7::timestamptz IS NULL OR a.created_at < $7)
+        )`
+            : 'AND (activity.last_activity IS NULL OR activity.last_activity < $1)'
+        }
       ORDER BY activity.last_activity ASC NULLS FIRST, profile.id
       LIMIT $5 OFFSET $6`,
-      [cutoff, AUDIT_ACTIONS.ACCESS, ACTIVITY_MODULE, MONITORING_RESOURCE, query.limit, offset]
+      [
+        range.start,
+        AUDIT_ACTIONS.ACCESS,
+        ACTIVITY_MODULE,
+        MONITORING_RESOURCE,
+        query.limit,
+        offset,
+        ...(range.explicit ? [range.endExclusive] : []),
+      ]
     );
 
     return {
@@ -191,15 +233,12 @@ export class MonitoringUsersService {
       items: rows.map((row) => ({
         userId: row.user_id,
         email: row.email,
+        user_email: row.email,
         daysWithoutActivity:
           row.days_without_activity === null ? null : Number(row.days_without_activity),
         lastAccess: this.formatDateOrNull(row.last_access),
       })),
     };
-  }
-
-  private cutoff(days: number): Date {
-    return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   }
 
   private totalFrom(rows: Array<{ total: number | string }>): number {

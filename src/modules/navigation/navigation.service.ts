@@ -45,6 +45,8 @@ import { MenuMenuItemsService } from './menu-menu-items.service';
 import { toHomologatedNamedEntity } from '../../common/mappers/homologated-name.mapper';
 import { pickProperties } from '../../common/utils/pick-properties.util';
 import { requireFound } from '../../common/utils/entity-lookup.util';
+import { applyDateRange } from '../../common/utils/date-range.util';
+import { addUserEmails } from '../../common/utils/user-email.util';
 import { Application } from '../applications/entities/application.entity';
 
 export interface MenuAccessAuditContext {
@@ -333,7 +335,13 @@ export class NavigationService {
     qb.skip((page - 1) * limit);
     qb.take(limit);
 
+    applyDateRange(qb, 'audit.created_at', query);
     const [items, total] = await qb.getManyAndCount();
+    const itemsWithEmail = await addUserEmails(
+      items,
+      this.auditRepository.manager,
+      (item) => item.userId
+    );
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.VIEW_NAVIGATION_HISTORY,
       moduleName: AUDIT_MODULES.NAVIGATION,
@@ -347,7 +355,7 @@ export class NavigationService {
       page,
       limit,
       total,
-      items,
+      items: itemsWithEmail,
     };
   }
 

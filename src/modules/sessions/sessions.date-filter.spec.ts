@@ -1,0 +1,151 @@
+import { ExecutionContext, INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import {
+  And,
+  DataSource,
+  FindManyOptions,
+  LessThan,
+  MoreThanOrEqual,
+  SelectQueryBuilder,
+} from 'typeorm';
+import { AuthService } from '../auth/auth.service';
+import { UserSession } from '../auth/entities/user-session.entity';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { UserProfile } from '../users/entities/user-profile.entity';
+import { SessionsController } from './sessions.controller';
+import { SessionsService } from './sessions.service';
+
+describe('Session date filters', () => {
+  let app: INestApplication<App>;
+  let dataSource: DataSource;
+  let query: SelectQueryBuilder<UserSession>;
+  const count = jest.fn<Promise<number>, [FindManyOptions<UserSession>?]>();
+
+  beforeAll(async () => {
+    dataSource = new DataSource({ type: 'postgres', entities: [UserSession, UserProfile] });
+    jest.spyOn(dataSource.driver, 'connect').mockResolvedValue(undefined);
+    jest.spyOn(dataSource.driver, 'afterConnect').mockResolvedValue(undefined);
+    jest.spyOn(dataSource.driver, 'disconnect').mockResolvedValue(undefined);
+    await dataSource.initialize();
+    const repository = dataSource.getRepository(UserSession);
+    jest.spyOn(repository, 'count').mockImplementation(count);
+    jest.spyOn(repository, 'createQueryBuilder').mockImplementation(() => {
+      query = dataSource.createQueryBuilder(UserSession, 'session');
+      jest.spyOn(query, 'getRawAndEntities').mockResolvedValue({ entities: [], raw: [] });
+      return query;
+    });
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [SessionsController],
+      providers: [
+        SessionsService,
+        { provide: getRepositoryToken(UserSession), useValue: repository },
+        { provide: AuthService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          context.switchToHttp().getRequest<{ user: { id: string } }>().user = { id: 'my-user' };
+          return true;
+        },
+      })
+      .overrideGuard(PermissionsGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true })
+    );
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await dataSource.destroy();
+  });
+
+  it('keeps the query unfiltered when dates are omitted', async () => {
+    await request(app.getHttpServer()).get('/sessions').expect(200);
+    expect(query.getSql()).not.toContain(' WHERE ');
+  });
+
+  it('documents both optional date parameters on the three session routes', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    for (const path of ['/sessions/active', '/sessions/stats', '/sessions/me']) {
+      const parameters = document.paths[path].get?.parameters ?? [];
+      expect(parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'startDate', required: false }),
+          expect.objectContaining({ name: 'endDate', required: false }),
+        ])
+      );
+    }
+  });
+
+  it('uses the entire UTC day for both inclusive dates, including fractional seconds', async () => {
+    await request(app.getHttpServer())
+      .get('/sessions?startDate=2024-02-29&endDate=2024-02-29')
+      .expect(200);
+    expect(query.getSql()).toContain('"session"."login_at" >= $1');
+    expect(query.getSql()).toContain('"session"."login_at" < $2');
+    expect(query.getParameters()).toEqual({
+      startDate: new Date('2024-02-29T00:00:00.000Z'),
+      endExclusive: new Date('2024-03-01T00:00:00.000Z'),
+    });
+  });
+
+  it.each([
+    ['startDate=2026-12-01', 'startDate', '2026-12-01T00:00:00.000Z'],
+    ['endDate=2026-12-31', 'endExclusive', '2027-01-01T00:00:00.000Z'],
+  ])('supports one-sided ranges: %s', async (filter, key, value) => {
+    await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(200);
+    expect(query.getParameters()).toEqual({ [key]: new Date(value) });
+  });
+
+  it.each([
+    ['active', 'active', true],
+    ['me', 'userId', 'my-user'],
+  ])('filters %s sessions without losing their scope', async (route, key, value) => {
+    await request(app.getHttpServer())
+      .get(`/sessions/${route}?startDate=2026-12-01&endDate=2026-12-01`)
+      .expect(200);
+    expect(query.getParameters()).toEqual({
+      [key]: value,
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      endExclusive: new Date('2026-12-02T00:00:00.000Z'),
+    });
+    expect(query.getSql()).toContain('"profile"."email" AS "user_email"');
+  });
+
+  it('counts only sessions in the requested date range', async () => {
+    count.mockReset().mockResolvedValueOnce(3).mockResolvedValueOnce(2);
+    const response = await request(app.getHttpServer())
+      .get('/sessions/stats?startDate=2026-12-01&endDate=2026-12-01')
+      .expect(200);
+    expect(response.body).toEqual({ total: 3, active: 2, inactive: 1 });
+    expect(count).toHaveBeenNthCalledWith(1, {
+      where: {
+        login_at: And(
+          MoreThanOrEqual(new Date('2026-12-01T00:00:00.000Z')),
+          LessThan(new Date('2026-12-02T00:00:00.000Z'))
+        ),
+      },
+    });
+  });
+
+  it.each([
+    'startDate=2026-02-29',
+    'endDate=2026-13-01',
+    'startDate=2026-12-01T12:00:00Z',
+    'startDate=',
+    'startDate=2026-12-02&endDate=2026-12-01',
+  ])('rejects invalid date filters: %s', async (filter) => {
+    await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(400);
+  });
+});

@@ -104,16 +104,15 @@ Todos los endpoints documentados a continuación quedan debajo de `/api/v1`.
 | PUT | `/navigation/menu-items/:id/permissions` | `IAM/NAVIGATION/644` |
 | PATCH | `/navigation/menu-permissions/:id/status` | `IAM/NAVIGATION/777` |
 
-### Consultas y permisos top-level de Menus
+### Consultas top-level de Menus
 
 | Método | Ruta | Permiso |
 |---|---|---|
 | GET | `/menus/:id/relations` | `IAM/NAVIGATION/444` |
 | GET | `/menus/:id/users` | `IAM/NAVIGATION/444` |
 | GET | `/menus/:id/diagram` | `IAM/NAVIGATION/444` |
-| POST | `/menus/:id/permissions` | `IAM/NAVIGATION/644` |
-| PATCH | `/menus/:id/permissions/:permissionId/status` | `IAM/NAVIGATION/777` |
-| POST | `/menus/:id/permissions/impact` | `IAM/NAVIGATION/644` |
+
+Las rutas antiguas de permisos bajo `/menus/:id/permissions` ya no están registradas. La navegación se asigna por rol mediante `/roles/:id/menus`.
 
 ## Navegación especializada
 

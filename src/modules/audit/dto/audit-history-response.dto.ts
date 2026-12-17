@@ -7,6 +7,9 @@ export class AuditHistoryResponseDto {
   @ApiProperty()
   userId?: string;
 
+  @ApiProperty({ type: String, nullable: true })
+  user_email!: string | null;
+
   @ApiProperty()
   moduleName?: string;
 

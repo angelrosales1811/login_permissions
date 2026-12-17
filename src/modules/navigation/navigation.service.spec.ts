@@ -42,7 +42,11 @@ describe('NavigationService RoleMenus', () => {
     take: jest.fn().mockReturnThis(),
     getManyAndCount: jest.fn<Promise<[AuditLog[], number]>, []>(),
   };
-  const auditRepository = { createQueryBuilder: jest.fn() };
+  const profiles = { find: jest.fn() };
+  const auditRepository = {
+    createQueryBuilder: jest.fn(),
+    manager: { getRepository: jest.fn().mockReturnValue(profiles) },
+  };
   const auditContextService = { getContext: jest.fn() };
   const auditEntityService = {
     applyCreationAudit: jest.fn(),
@@ -77,6 +81,27 @@ describe('NavigationService RoleMenus', () => {
     }).compile();
 
     service = app.get(NavigationService);
+  });
+
+  it('filters navigation history by UTC days and includes profile email', async () => {
+    historyQueryBuilder.getManyAndCount.mockResolvedValue([
+      [Object.assign(new AuditLog(), { id: '1', userId: 'user-id' })],
+      1,
+    ]);
+    profiles.find.mockResolvedValue([{ id: 'user-id', email: 'user@example.test' }]);
+
+    const result = await service.getNavigationHistory({
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+    });
+
+    expect(result.items[0].user_email).toBe('user@example.test');
+    expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.created_at >= :startDate', {
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+    });
+    expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.created_at < :endExclusive', {
+      endExclusive: new Date('2026-12-02T00:00:00.000Z'),
+    });
   });
 
   it('lists complete Menu Item records using catalog filters', async () => {

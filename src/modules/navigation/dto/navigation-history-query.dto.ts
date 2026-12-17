@@ -1,8 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { DateRangeQueryDto } from '../../../common/dto/date-range-query.dto';
 
-export class NavigationHistoryQueryDto {
+export class NavigationHistoryQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({
     example: 1,
     default: 1,

@@ -59,6 +59,9 @@ export class MonitoringUserActivityDto {
   @ApiProperty({ format: 'email' })
   email!: string;
 
+  @ApiProperty({ format: 'email' })
+  user_email!: string;
+
   @ApiProperty()
   sessions!: number;
 
@@ -81,6 +84,9 @@ export class MonitoringInactiveUserDto {
 
   @ApiProperty({ format: 'email' })
   email!: string;
+
+  @ApiProperty({ format: 'email' })
+  user_email!: string;
 
   @ApiProperty({ nullable: true })
   daysWithoutActivity!: number | null;

@@ -25,6 +25,14 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## API documentation
+
+`GET /api/v1/docs` displays the Swagger UI and an OpenAPI-derived summary of
+total operations and counts by tag. An operation with several tags counts once
+in the total and once in each corresponding group. The raw document remains
+available at `GET /api/v1/docs/json`. The summary follows the Swagger UI
+light/dark mode switch.
+
 ## User provisioning and lifecycle
 
 Users are provisioned automatically through authentication. On a successful first login, the system creates a `UserProfile`, assigns the `Guest` role, and persists the profile and related access data. Administrative user provisioning is not currently supported.
@@ -36,6 +44,49 @@ User administration is limited to:
 - `PATCH /api/v1/users/:id/status`: activate or deactivate the profile with `{"status": true}` or `{"status": false}`. Deactivation revokes active sessions through `AuthService`.
 
 The existing `POST /api/v1/users` route is reserved and responds with `501 Not Implemented`; it does not provision users. Physical deletion through `DELETE /api/v1/users/:id` is not part of the API. Deactivation preserves the profile and its historical references. See [ADR-008](./docs/adr/ADR-008-Politica-Aprovisionamiento-y-Ciclo-de-Vida-de-Usuarios.md).
+
+## Session history
+
+`GET /api/v1/sessions` includes `ip`, `user_agent`, and `user_email` for each
+session. The email comes from the current profile identified by `user_id`, and
+is `null` if the profile is unavailable. Password and Google logins record the
+request IP and user agent when creating a session; historical sessions or
+requests without this information can have `null` values. Behind a reverse
+proxy, Express must be configured to trust only the appropriate proxies to
+resolve the original client IP.
+
+Optional `startDate` and `endDate` query parameters filter `login_at` by
+inclusive UTC calendar days in `YYYY-MM-DD` format, independently or together.
+For example, `?startDate=2026-12-01&endDate=2026-12-31` includes all times on
+both dates. Invalid dates and reversed ranges return HTTP 400.
+
+The same optional UTC day filters are supported on:
+
+- `GET /api/v1/sessions/active`, `/sessions/me`: filter `login_at`; each
+  session includes the associated `user_email`.
+- `GET /api/v1/sessions/stats`: filter `login_at`; active/inactive describe the
+  current state of those sessions, not their state during the period.
+- `GET /api/v1/navigation/history`, `/audit/history`, `/audit/access-history`,
+  `/audit/rbac`, `/audit/rbac/entity/:entity/:id` and
+  `/audit/rbac/entity/:entity`: filter event `created_at`; each event includes
+  `user_email` from its user profile or `null` when unavailable. The new date
+  filters cannot be combined with the existing `from`/`to` or
+  `fromDate`/`toDate` filters. Existing access-history filters other than the
+  new dates retain their previous behavior.
+- `GET /api/v1/monitoring/users/active`, `/users/top`, and `/users/inactive`:
+  filter session and successful access activity. User items include both the
+  existing `email` and `user_email`. With an explicit range, inactive means no
+  activity inside that range, even if activity exists outside it; last access
+  remains historical.
+- `GET /api/v1/monitoring/catalogs/top-used` and `/applications/top-used`:
+  filter access timestamps before grouping; `/catalogs/recent` filters catalog
+  creation timestamps.
+
+On Monitoring endpoints, an explicit `startDate` or `endDate` replaces the
+rolling `days` window, including when only one boundary is provided. The
+existing `days` response field remains for compatibility and does not
+describe an explicit range. Aggregate results have no single `user_id` and
+therefore do not include `user_email`. `/monitoring/dashboard` is unchanged.
 
 ## Catalog relations, related users, and diagrams
 
@@ -49,14 +100,14 @@ These endpoints require the corresponding catalog read permission. Inactive
 records and relationships are omitted by default; `?includeInactive=true`
 includes them for administrative review. The relations response groups related
 catalog entities and users, while diagram responses provide `nodes`, `edges`,
-and Mermaid text. Menu users are derived from effective cached permissions and
-active role/module assignments. Since `UserProfile` has no `username` field,
+and Mermaid text. Menu users are derived from role-menu and user-role
+assignments. Since `UserProfile` has no `username` field,
 related-user responses return `username: null` and include the available email
 and display name.
 
 ## RBAC relationship lifecycle (FASE 0.3)
 
-Role-module, role-permission, user-role, module-resource and menu-permission
+Role-module, role-permission, user-role and module-resource
 assignments preserve one historical row per relationship. Individual
 assignments use `POST` on the relationship collection; activation and
 deactivation use `PATCH .../status` with `{"active": true|false}`. Repeating an
@@ -70,13 +121,13 @@ Before a replacement, clients can preview its impact without changing data:
 - `POST /api/v1/roles/:id/modules/impact`
 - `POST /api/v1/roles/:id/permissions/impact`
 - `POST /api/v1/modules/:id/resources/impact`
-- `POST /api/v1/menus/:id/permissions/impact`
 
-`POST /api/v1/menus/:id/permissions` assigns a permission to every active
-MenuItem under the menu; its status route changes all matching active MenuItem
-associations. Role and user relationship changes rebuild only the affected
-user/role permission caches. Module-resource and menu-permission relations are
-read from their source tables, so they do not trigger a global cache rebuild.
+The former menu-permission assignment, status and impact routes under
+`/api/v1/menus/:id/permissions` have been removed and return `404 Not Found`.
+Navigation assignments are managed through `/api/v1/roles/:id/menus`; the
+legacy `menu_permissions` data is retained for history and rollback. Role and
+user relationship changes rebuild only the affected user/role permission
+caches. Module-resource relationships do not trigger a global cache rebuild.
 Relationship changes are recorded with actor, before/after state and audit
 context. No relationship `DELETE` endpoint is exposed; see [ADR-001](./docs/adr/ADR-001-Politica-Global-SoftDelete.md)
 and the [FASE 0.3 risk record](./docs/riesgos/FASE-0.3-Relaciones-RBAC.md).

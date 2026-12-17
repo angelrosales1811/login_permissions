@@ -1,4 +1,13 @@
-import { Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from '../auth/auth.service';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -6,6 +15,7 @@ import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
+import { SessionQueryDto } from './dto/session-query.dto';
 import { SessionsService } from './sessions.service';
 
 @ApiTags('Sessions')
@@ -21,44 +31,47 @@ export class SessionsController {
   @Get()
   @ApiOperation({
     summary: 'Listar sesiones',
-    description: 'Obtiene el historial de sesiones para consulta y auditoría.',
+    description:
+      'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Los datos no disponibles se devuelven como null.',
   })
   @ApiResponse({ status: 200, description: 'Historial de sesiones obtenido correctamente' })
+  @ApiResponse({ status: 400, description: 'Fechas inválidas o rango invertido' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
-  findAll() {
-    return this.sessionsService.findAll();
+  findAll(@Query() filters: SessionQueryDto) {
+    return this.sessionsService.findAll(filters);
   }
 
   @Get('active')
   @ApiOperation({
     summary: 'Listar sesiones activas',
-    description: 'Obtiene las sesiones actualmente activas.',
+    description:
+      'Obtiene sesiones actualmente activas con user_email; filtra login_at por días UTC.',
   })
   @ApiResponse({ status: 200, description: 'Sesiones activas obtenidas correctamente' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
-  findActive() {
-    return this.sessionsService.findActive();
+  findActive(@Query() filters: SessionQueryDto) {
+    return this.sessionsService.findActive(filters);
   }
 
   @Get('stats')
   @ApiOperation({
     summary: 'Consultar estadísticas de sesiones',
-    description: 'Obtiene los totales de sesiones registradas, activas e inactivas.',
+    description: 'Totales de sesiones por login_at; active refleja el estado actual.',
   })
   @ApiResponse({ status: 200, description: 'Estadísticas de sesiones obtenidas correctamente' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
-  getStats() {
-    return this.sessionsService.getStats();
+  getStats(@Query() filters: SessionQueryDto) {
+    return this.sessionsService.getStats(filters);
   }
 
   @Get('me')
   @ApiOperation({
     summary: 'Consultar mis sesiones',
-    description: 'Obtiene el historial de sesiones del usuario autenticado.',
+    description: 'Obtiene sesiones propias con user_email y filtros de login_at por días UTC.',
   })
   @ApiResponse({ status: 200, description: 'Sesiones del usuario obtenidas correctamente' })
-  findMySessions(@CurrentUser() user: AuthUser) {
-    return this.sessionsService.findByUser(user.id);
+  findMySessions(@CurrentUser() user: AuthUser, @Query() filters: SessionQueryDto) {
+    return this.sessionsService.findOwn(user.id, filters);
   }
 
   @Get(':id')
@@ -83,8 +96,12 @@ export class SessionsController {
   @ApiResponse({ status: 200, description: 'Sesión revocada correctamente' })
   @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
   @ApiResponse({ status: 400, description: 'La sesión ya no está activa' })
+  @ApiResponse({ status: 403, description: 'No se puede revocar la sesión actual' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '777')
-  async revoke(@Param('id') id: string) {
+  async revoke(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthUser) {
+    if (!user?.sessionId || id.toLowerCase() === user.sessionId.toLowerCase()) {
+      throw new ForbiddenException('No se puede revocar la sesión actual');
+    }
     const session = await this.sessionsService.findOne(id);
 
     return this.authService.logout(session.user_id, session.id);

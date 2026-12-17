@@ -150,7 +150,7 @@ Se enumeran las referencias de código encontradas por búsqueda de `menu_permis
 | `GET /navigation/menu-items/:id/permissions` | Expone las asociaciones de permiso de un item. Su contrato no puede simplemente desaparecer si hay consumidores administrativos. |
 | `PUT /navigation/menu-items/:id/permissions` | Reemplaza asociaciones y registra auditoría; debe deprecarse o conservar compatibilidad deliberada. |
 | `PATCH /navigation/menu-permissions/:id/status` | Activa/desactiva una asociación; depende de la tabla y auditoría actuales. |
-| Rutas de `menus-catalog.controller.ts` para asignación, estado e impacto (`/menus/:id/permissions...`) | Gestionan la asociación permiso→items del menú; no son equivalentes a una asignación rol→item. |
+| Antiguas rutas de `menus-catalog.controller.ts` para asignación, estado e impacto (`/menus/:id/permissions...`) | Históricamente gestionaban la asociación permiso→items del menú; fueron retiradas y no están registradas. |
 | Endpoints de catálogo de menús (`relations`, `users`, `diagram`, impacto) | `CatalogRelationsService` calcula relaciones derivadas de MenuPermissions; hay que reemplazar o redefinir esas vistas del catálogo. |
 | Exportación de navegación del servicio | Incluye información de MenuPermissions y forma parte del contrato de exportación existente. |
 

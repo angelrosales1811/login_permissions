@@ -42,19 +42,7 @@ describe('Catalog insight controllers', () => {
     buildResourceDiagram: jest.fn(),
     buildMenuDiagram: jest.fn(),
   };
-  const navigationService = {
-    assignMenuPermissionsToMenu: jest.fn().mockResolvedValue([]),
-    updateMenuPermissionStatusForMenu: jest.fn().mockResolvedValue([]),
-    getMenuPermissionsImpact: jest.fn().mockResolvedValue({
-      current: 0,
-      incoming: 0,
-      toAdd: 0,
-      toKeep: 0,
-      toDeactivate: 0,
-      warnings: [],
-      affectedEntities: [],
-    }),
-  };
+  const navigationService = {};
   let moduleRef: TestingModule;
   let app: INestApplication<App>;
 
@@ -174,29 +162,40 @@ describe('Catalog insight controllers', () => {
       .set('x-test-authorized', 'true')
       .expect(400);
 
-    await request(app.getHttpServer())
-      .post(`/menus/${entityId}/permissions/impact`)
-      .send({ permissionIds: [] })
-      .expect(401);
+    await request(app.getHttpServer()).get(`/menus/${entityId}/relations`).expect(401);
 
     await request(app.getHttpServer())
-      .post(`/menus/${entityId}/permissions/impact`)
+      .get(`/menus/${entityId}/relations`)
       .set('Authorization', 'Bearer test-token')
-      .send({ permissionIds: [] })
       .expect(403);
 
     await request(app.getHttpServer())
-      .post('/menus/not-a-uuid/permissions/impact')
+      .get('/menus/not-a-uuid/relations')
       .set('Authorization', 'Bearer test-token')
       .set('x-test-authorized', 'true')
-      .send({ permissionIds: [] })
       .expect(400);
 
+    relationsService.getMenuRelations.mockResolvedValue({});
     await request(app.getHttpServer())
-      .post(`/menus/${entityId}/permissions/impact`)
+      .get(`/menus/${entityId}/relations`)
       .set('Authorization', 'Bearer test-token')
       .set('x-test-authorized', 'true')
-      .send({ permissionIds: [] })
-      .expect(410);
+      .expect(200);
+  });
+
+  it('does not expose the removed menu-permission routes', async () => {
+    for (const authorization of [undefined, 'Bearer test-token']) {
+      for (const [method, path] of [
+        ['post', `/menus/${entityId}/permissions`],
+        ['post', `/menus/${entityId}/permissions/impact`],
+        ['patch', `/menus/${entityId}/permissions/${entityId}/status`],
+      ] as const) {
+        const response = request(app.getHttpServer())[method](path);
+        if (authorization) {
+          response.set('Authorization', authorization).set('x-test-authorized', 'true');
+        }
+        await response.expect(404);
+      }
+    }
   });
 });

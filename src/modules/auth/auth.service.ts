@@ -44,6 +44,11 @@ interface SupabaseLoginResponse {
   };
 }
 
+interface SessionMetadata {
+  ip?: string;
+  user_agent?: string;
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -269,7 +274,7 @@ export class AuthService {
     return repairedCache ?? {};
   }
 
-  private async generatePlatformTokens(profile: UserProfile) {
+  private async generatePlatformTokens(profile: UserProfile, metadata: SessionMetadata) {
     const permissions = await this.getUserPermissions(profile.id);
 
     const roles = await this.rolesService.getUserRoles(profile.id);
@@ -278,6 +283,7 @@ export class AuthService {
       user_id: profile.id,
       login_at: new Date(),
       active: true,
+      ...metadata,
     });
 
     const payload = {
@@ -447,7 +453,7 @@ export class AuthService {
     }
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, metadata: SessionMetadata = {}) {
     const { email, password } = loginDto;
 
     const supabaseAuth = await this.authenticateWithSupabase(email, password);
@@ -504,6 +510,7 @@ export class AuthService {
       user_id: payload.sub,
       login_at: new Date(),
       active: true,
+      ...metadata,
     });
 
     const accessPayload = {
@@ -586,7 +593,7 @@ export class AuthService {
     };
   }
 
-  async googleCallback(accessToken: string) {
+  async googleCallback(accessToken: string, metadata: SessionMetadata = {}) {
     if (!accessToken) {
       throw new BadRequestException('Access token requerido');
     }
@@ -705,7 +712,7 @@ export class AuthService {
       });
     }
 
-    const authResult = await this.generatePlatformTokens(profile);
+    const authResult = await this.generatePlatformTokens(profile, metadata);
 
     await this.auditLogService.record({
       userId: profile.id,

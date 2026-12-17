@@ -1,7 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNumberString, IsOptional, IsString, IsUUID } from 'class-validator';
+import { DateRangeQueryDto } from '../../../common/dto/date-range-query.dto';
 
-export class AuditHistoryQueryDto {
+export class AuditHistoryQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({
     example: 'ROLES',
   })

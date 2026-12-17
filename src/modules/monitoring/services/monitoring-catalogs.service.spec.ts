@@ -135,4 +135,24 @@ describe('MonitoringCatalogsService', () => {
     expect(query.mock.calls[0][0]).toContain('UNION ALL');
     expect(query.mock.calls[0][1]).toEqual([expect.any(Date), 25]);
   });
+
+  it.each([
+    ['getTopUsed', MonitoringPeriodLimitQueryDto, 4],
+    ['getTopUsedApplications', MonitoringPeriodLimitQueryDto, 4],
+    ['getRecent', MonitoringRecentQueryDto, 3],
+  ] as const)(
+    '%s filters the underlying timestamps before aggregation',
+    async (method, Dto, index) => {
+      query.mockResolvedValue([]);
+      await service[method](
+        Object.assign(new Dto(), {
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+        })
+      );
+      expect(query.mock.calls[0][0]).toContain(`created_at < $${index}`);
+      expect(query.mock.calls[0][1]?.[0]).toEqual(new Date('2026-12-01T00:00:00.000Z'));
+      expect(query.mock.calls[0][1]?.[index - 1]).toEqual(new Date('2027-01-01T00:00:00.000Z'));
+    }
+  );
 });

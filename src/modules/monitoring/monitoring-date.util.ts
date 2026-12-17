@@ -1,4 +1,17 @@
+import { DateRangeQueryDto } from '../../common/dto/date-range-query.dto';
+import { getDateRange } from '../../common/utils/date-range.util';
+
 const MEXICO_CITY_TIME_ZONE = 'America/Mexico_City';
+
+export function getMonitoringRange(filters: DateRangeQueryDto, days: number) {
+  const explicit = !!(filters.startDate || filters.endDate);
+  const range = getDateRange(filters);
+  return {
+    explicit,
+    start: explicit ? (range.start ?? null) : new Date(Date.now() - days * 86400000),
+    endExclusive: range.endExclusive ?? null,
+  };
+}
 
 const monitoringDateFormatter = new Intl.DateTimeFormat('es-MX', {
   timeZone: MEXICO_CITY_TIME_ZONE,

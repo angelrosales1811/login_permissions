@@ -10,7 +10,7 @@ La navegación efectiva ahora se deriva de `UserRoles -> RoleMenus -> Menus -> M
 
 Se agregó la entidad `RoleMenu`, administración para asignar, reemplazar, listar y cambiar el estado de menús por rol, auditoría específica y una migración que crea la relación, actualiza la invalidación de snapshots, traslada asignaciones compatibles y desactiva las filas activas de `menu_permissions` con respaldo de rollback. No se creó `UserMenus` ni se eliminó la tabla histórica.
 
-Las tres rutas principales de navegación conservan su forma de respuesta. Las antiguas rutas administrativas de permisos de menú contestan `410 Gone` y apuntan a las rutas de `RoleMenus`. La migración no se ejecutó sobre una base de datos remota; la comprobación de triggers, backfill y rollback en Postgres queda pendiente antes del despliegue.
+Las tres rutas principales de navegación conservan su forma de respuesta. Las antiguas rutas administrativas de permisos de menú ya no están registradas y responden `404 Not Found`; la administración de navegación se realiza mediante `RoleMenus`. La migración no se ejecutó sobre una base de datos remota; la comprobación de triggers, backfill y rollback en Postgres queda pendiente antes del despliegue.
 
 ## 1. Objetivo
 
@@ -84,7 +84,7 @@ También se actualizó la fuente de navegación consumida por:
 
 La exportación de navegación refleja ahora asignaciones `roleMenus`, no `menuPermissions`. En `access-tree`, `requiredPermissions` se conserva como arreglo vacío por compatibilidad estructural; ya no controla el menú ni sustituye la autorización de endpoints.
 
-Las rutas antiguas de escritura/consulta de `MenuPermissions` se conservan como rutas explícitamente retiradas (`410 Gone`) con indicación del reemplazo:
+Las siguientes rutas antiguas de escritura/consulta de `MenuPermissions` no están registradas (`404 Not Found`). La administración de navegación se realiza mediante las rutas de `RoleMenus` descritas más abajo:
 
 - `POST /navigation/menu-permissions`
 - `GET /navigation/menu-items/:id/permissions`
@@ -235,7 +235,7 @@ La cobertura unitaria ejecutada incluye:
 - Rol sin `RoleMenus`; menú inactivo; item activo y filtrado por estado.
 - El cálculo no consulta `permission_cache` ni depende de `MenuPermissions`.
 - La asignación/reemplazo no reconstruye `PermissionCache`.
-- Rutas administrativas anteriores contestan `410`.
+- Las rutas administrativas anteriores ya no están registradas; las rutas de catálogo retiradas responden `404`.
 - Auditoría específica de asignaciones, desactivaciones y reactivaciones `ROLE_MENU`.
 - Árboles de usuarios y consultas de relaciones compilan con la separación aplicada.
 - `TreeSnapshotService` reconstruye cuando cambia la revisión individual del usuario.
@@ -261,7 +261,7 @@ La prueba unitaria de navegación verifica que solo se consulten relaciones `Rol
 - `GET /navigation/user/:userId/menu`
 - `GET /navigation/role/:roleId/menu`
 
-**Administración obsoleta, `410 Gone`:**
+**Administración antigua, eliminada (`404 Not Found`):**
 
 - `POST /navigation/menu-permissions`
 - `GET /navigation/menu-items/:id/permissions`
@@ -293,7 +293,7 @@ La prueba unitaria de navegación verifica que solo se consulten relaciones `Rol
 
 1. **Migración pendiente:** backfill, DDL, RLS, triggers, desactivación y rollback requieren validación contra una base de prueba antes del despliegue.
 2. **Paridad de datos:** filas de `MenuPermissions` con aplicación inconsistente o sin un `RolePermission` equivalente quedan fuera del backfill. Medir y aprobar diferencias antes de pasar tráfico.
-3. **Consumidores externos:** no hay frontend en este workspace. Los clientes que usen endpoints administrativos antiguos recibirán `410`; deben migrar a `/roles/:id/menus`.
+3. **Consumidores externos:** las rutas administrativas antiguas ya no están registradas y responden `404`; la navegación se administra mediante `/roles/:id/menus`.
 4. **`requiredPermissions`:** `access-tree` conserva el campo vacío por compatibilidad estructural. Un consumidor que espere valores no vacíos debe actualizarse; esa propiedad no debe interpretarse como autorización.
 5. **No se eliminó el modelo legado:** tabla, entidad y DTOs de `MenuPermissions` se conservan deliberadamente para historia/rollback. La retirada física queda fuera de esta fase.
 

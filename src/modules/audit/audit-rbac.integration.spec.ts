@@ -194,6 +194,15 @@ describe('RBAC audit integration', () => {
       create: jest.fn((event: Partial<AuditLog>) => event),
       save,
       createQueryBuilder: jest.fn(() => queryBuilder),
+      manager: {
+        getRepository: jest.fn().mockReturnValue({
+          find: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b', email: 'user@example.test' },
+            ]),
+        }),
+      },
     } as unknown as Repository<AuditLog>;
 
     const requestContext = new RequestContextService();
@@ -225,6 +234,7 @@ describe('RBAC audit integration', () => {
           applicationId: IAM_APPLICATION_ID,
           success: true,
           userId: 'abc97121-c050-4bbe-a6e1-b39ccb68da0b',
+          user_email: 'user@example.test',
           ip: '192.0.2.10',
         },
       ],
