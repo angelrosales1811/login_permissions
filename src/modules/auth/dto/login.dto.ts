@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsString, MinLength } from 'class-validator';
+import { SessionApplicationDto } from './session-application.dto';
 
-export class LoginDto {
+export class LoginDto extends SessionApplicationDto {
   @ApiProperty({
     example: 'admin@crm.com',
     description: 'Correo electrónico del usuario',

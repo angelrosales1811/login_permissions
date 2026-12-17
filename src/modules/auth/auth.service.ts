@@ -101,6 +101,19 @@ export class AuthService {
     return application?.id;
   }
 
+  private async getSessionApplicationId(code: string): Promise<string> {
+    if (typeof code !== 'string' || !code.trim() || code.length > 50) {
+      throw new BadRequestException('Código de aplicación requerido');
+    }
+    const application = await this.applicationRepository.findOne({
+      where: { code, active: true },
+    });
+    if (!application) {
+      throw new BadRequestException('La aplicación no existe o está inactiva');
+    }
+    return application.id;
+  }
+
   private async authenticateWithSupabase(email: string, password: string) {
     const response = await fetch(
       `${this.configService.getOrThrow('SUPABASE_URL')}/auth/v1/token?grant_type=password`,
@@ -274,13 +287,18 @@ export class AuthService {
     return repairedCache ?? {};
   }
 
-  private async generatePlatformTokens(profile: UserProfile, metadata: SessionMetadata) {
+  private async generatePlatformTokens(
+    profile: UserProfile,
+    applicationId: string,
+    metadata: SessionMetadata
+  ) {
     const permissions = await this.getUserPermissions(profile.id);
 
     const roles = await this.rolesService.getUserRoles(profile.id);
 
     const session = await this.sessionRepository.save({
       user_id: profile.id,
+      application_id: applicationId,
       login_at: new Date(),
       active: true,
       ...metadata,
@@ -454,7 +472,7 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto, metadata: SessionMetadata = {}) {
-    const { email, password } = loginDto;
+    const { email, password, applicationCode } = loginDto;
 
     const supabaseAuth = await this.authenticateWithSupabase(email, password);
     const profile = await this.userProfileRepository.findOne({
@@ -468,6 +486,7 @@ export class AuthService {
       throw new UnauthorizedException('Perfil de usuario no encontrado');
     }
 
+    const sessionApplicationId = await this.getSessionApplicationId(applicationCode);
     const permissions = await this.getUserPermissions(profile.id);
 
     const roles = await this.rolesService.getUserRoles(profile.id);
@@ -508,6 +527,7 @@ export class AuthService {
 
     const session = await this.sessionRepository.save({
       user_id: payload.sub,
+      application_id: sessionApplicationId,
       login_at: new Date(),
       active: true,
       ...metadata,
@@ -593,7 +613,11 @@ export class AuthService {
     };
   }
 
-  async googleCallback(accessToken: string, metadata: SessionMetadata = {}) {
+  async googleCallback(
+    accessToken: string,
+    applicationCode: string,
+    metadata: SessionMetadata = {}
+  ) {
     if (!accessToken) {
       throw new BadRequestException('Access token requerido');
     }
@@ -611,6 +635,7 @@ export class AuthService {
     }
 
     const user = (await response.json()) as SupabaseOAuthUser;
+    const sessionApplicationId = await this.getSessionApplicationId(applicationCode);
 
     const existingProfile = await this.userProfileRepository.findOne({
       where: {
@@ -712,7 +737,7 @@ export class AuthService {
       });
     }
 
-    const authResult = await this.generatePlatformTokens(profile, metadata);
+    const authResult = await this.generatePlatformTokens(profile, sessionApplicationId, metadata);
 
     await this.auditLogService.record({
       userId: profile.id,

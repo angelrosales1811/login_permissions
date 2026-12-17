@@ -88,6 +88,18 @@ describe('Session date filters', () => {
     }
   });
 
+  it('documents application_id in session response schemas', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    const schema = document.components?.schemas?.SessionResponseDto;
+    expect(schema && 'required' in schema && schema.required?.includes('application_id')).toBe(
+      true
+    );
+    expect(schema && 'properties' in schema && schema.properties?.application_id).toEqual({
+      type: 'string',
+      format: 'uuid',
+    });
+  });
+
   it('uses the entire UTC day for both inclusive dates, including fractional seconds', async () => {
     await request(app.getHttpServer())
       .get('/sessions?startDate=2024-02-29&endDate=2024-02-29')

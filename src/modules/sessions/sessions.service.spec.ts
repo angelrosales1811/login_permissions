@@ -5,6 +5,17 @@ import { UserProfile } from '../users/entities/user-profile.entity';
 import { SessionsService } from './sessions.service';
 
 describe('SessionsService.findAll', () => {
+  it('preserves application_id in individual and user session results', async () => {
+    const session = { id: 'session', user_id: 'user', application_id: 'app' };
+    const repository = {
+      findOne: jest.fn().mockResolvedValue(session),
+      find: jest.fn().mockResolvedValue([session]),
+    };
+    const service = new SessionsService(repository as unknown as Repository<UserSession>);
+    await expect(service.findOne('session')).resolves.toEqual(session);
+    await expect(service.findByUser('user')).resolves.toEqual([session]);
+  });
+
   it('does not expose sessions when the current user id is missing', () => {
     const repository = { createQueryBuilder: jest.fn() };
     const service = new SessionsService(repository as unknown as Repository<UserSession>);
@@ -34,6 +45,7 @@ describe('SessionsService.findAll', () => {
       expect(query.getSql()).toContain('"profile"."id" = "session"."user_id"');
       expect(query.getSql()).toContain('"profile"."email" AS "user_email"');
       expect(query.getSql()).toContain('"session"."id" AS "session_id"');
+      expect(query.getSql()).toContain('"session"."application_id" AS "session_application_id"');
     } finally {
       await dataSource.destroy();
     }
@@ -41,8 +53,14 @@ describe('SessionsService.findAll', () => {
 
   it('returns the saved metadata and current email without dropping sessions without a profile', async () => {
     const sessions = [
-      { id: 'first', user_id: 'user-1', ip: '192.0.2.1', user_agent: 'browser' },
-      { id: 'second', user_id: 'missing', ip: null, user_agent: null },
+      {
+        id: 'first',
+        user_id: 'user-1',
+        application_id: 'app-1',
+        ip: '192.0.2.1',
+        user_agent: 'browser',
+      },
+      { id: 'second', user_id: 'missing', application_id: 'app-2', ip: null, user_agent: null },
     ];
     const query = {
       leftJoin: jest.fn().mockReturnThis(),

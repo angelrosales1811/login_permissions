@@ -48,6 +48,7 @@ import { RelationshipImpactResponseDto } from '../../common/dto/relationship-imp
 import { findRelationOrThrow } from '../../common/utils/relation-lookup.util';
 import { NavigationService } from '../navigation/navigation.service';
 import { SessionsService } from '../sessions/sessions.service';
+import { SessionResponseDto } from '../sessions/dto/session-response.dto';
 import { UsersService } from './users.service';
 import {
   isTreeExportMode,
@@ -288,6 +289,8 @@ export class UsersController {
   @ApiResponse({
     status: 200,
     description: 'Sesiones del usuario obtenidas correctamente',
+    type: SessionResponseDto,
+    isArray: true,
   })
   @Permissions('app_aim', 'resource_iam_users', '444')
   getUserSessions(@Param('id') id: string) {

@@ -11,6 +11,9 @@ export class UserSession {
   @Column()
   user_id!: string;
 
+  @Column({ type: 'uuid' })
+  application_id!: string;
+
   @Column({
     type: 'timestamptz',
   })

@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { AuthUser } from '../auth/interfaces/auth-user.interface';
 import { SessionQueryDto } from './dto/session-query.dto';
+import { SessionResponseDto, SessionWithEmailResponseDto } from './dto/session-response.dto';
 import { SessionsService } from './sessions.service';
 
 @ApiTags('Sessions')
@@ -34,7 +35,12 @@ export class SessionsController {
     description:
       'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Los datos no disponibles se devuelven como null.',
   })
-  @ApiResponse({ status: 200, description: 'Historial de sesiones obtenido correctamente' })
+  @ApiResponse({
+    status: 200,
+    description: 'Historial de sesiones obtenido correctamente',
+    type: SessionWithEmailResponseDto,
+    isArray: true,
+  })
   @ApiResponse({ status: 400, description: 'Fechas inválidas o rango invertido' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   findAll(@Query() filters: SessionQueryDto) {
@@ -47,7 +53,12 @@ export class SessionsController {
     description:
       'Obtiene sesiones actualmente activas con user_email; filtra login_at por días UTC.',
   })
-  @ApiResponse({ status: 200, description: 'Sesiones activas obtenidas correctamente' })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesiones activas obtenidas correctamente',
+    type: SessionWithEmailResponseDto,
+    isArray: true,
+  })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   findActive(@Query() filters: SessionQueryDto) {
     return this.sessionsService.findActive(filters);
@@ -69,7 +80,12 @@ export class SessionsController {
     summary: 'Consultar mis sesiones',
     description: 'Obtiene sesiones propias con user_email y filtros de login_at por días UTC.',
   })
-  @ApiResponse({ status: 200, description: 'Sesiones del usuario obtenidas correctamente' })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesiones del usuario obtenidas correctamente',
+    type: SessionWithEmailResponseDto,
+    isArray: true,
+  })
   findMySessions(@CurrentUser() user: AuthUser, @Query() filters: SessionQueryDto) {
     return this.sessionsService.findOwn(user.id, filters);
   }
@@ -80,7 +96,11 @@ export class SessionsController {
     description: 'Obtiene una sesión por su identificador.',
   })
   @ApiParam({ name: 'id', description: 'UUID de la sesión' })
-  @ApiResponse({ status: 200, description: 'Sesión obtenida correctamente' })
+  @ApiResponse({
+    status: 200,
+    description: 'Sesión obtenida correctamente',
+    type: SessionResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Sesión no encontrada' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   findOne(@Param('id') id: string) {

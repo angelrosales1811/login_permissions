@@ -81,9 +81,13 @@ export class AuthController {
       `,
   })
   @ApiBody({
-    schema: {
-      example: {
-        accessToken: 'eyJhbGciOi...',
+    type: GoogleCallbackDto,
+    examples: {
+      google: {
+        value: {
+          accessToken: 'eyJhbGciOi...',
+          applicationCode: 'app_aim',
+        },
       },
     },
   })
@@ -96,7 +100,7 @@ export class AuthController {
     dto: GoogleCallbackDto,
     @Req() request: Request
   ) {
-    return this.authService.googleCallback(dto.accessToken, {
+    return this.authService.googleCallback(dto.accessToken, dto.applicationCode, {
       ip: request.ip ?? request.socket.remoteAddress,
       user_agent: request.get('user-agent'),
     });
@@ -124,10 +128,14 @@ export class AuthController {
   })
   @ApiBody({
     description: 'Credenciales de acceso',
-    schema: {
-      example: {
-        email: 'admin@crm.com',
-        password: 'Password123',
+    type: LoginDto,
+    examples: {
+      login: {
+        value: {
+          email: 'admin@crm.com',
+          password: 'Password123',
+          applicationCode: 'app_aim',
+        },
       },
     },
   })
