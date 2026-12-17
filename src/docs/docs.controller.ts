@@ -198,7 +198,7 @@ export class DocsController {
 
     .group-name {
       color: #1e293b;
-      font-weight: 600;
+      // font-weight: 600;
       overflow-wrap: anywhere;
     }
 
