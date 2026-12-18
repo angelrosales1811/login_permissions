@@ -67,6 +67,20 @@ describe('Audit date filters over HTTP', () => {
       .expect(400);
   });
 
+  it.each(routes)('applies exact UTC timestamp bounds on %s', async (route) => {
+    query.andWhere.mockClear();
+    await request(app.getHttpServer())
+      .get(`${route}?startDate=2026-12-01T06:00:00.000Z&endDate=2026-12-18T06:00:00.000Z`)
+      .expect(200);
+    const alias = route.includes('access-history') ? 'access' : 'audit';
+    expect(query.andWhere).toHaveBeenCalledWith(`${alias}.created_at >= :startDate`, {
+      startDate: new Date('2026-12-01T06:00:00.000Z'),
+    });
+    expect(query.andWhere).toHaveBeenCalledWith(`${alias}.created_at < :endExclusive`, {
+      endExclusive: new Date('2026-12-18T06:00:00.000Z'),
+    });
+  });
+
   it('rejects mixing new and legacy filters', async () => {
     await request(app.getHttpServer())
       .get('/audit/history?startDate=2026-12-01&fromDate=2026-11-01')

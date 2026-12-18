@@ -45,6 +45,17 @@ describe('Navigation history date filters over HTTP', () => {
       expect.objectContaining({ startDate: '2026-12-01', endDate: '2026-12-31' })
     );
     await request(app.getHttpServer()).get('/navigation/history?endDate=2026-02-29').expect(400);
+    await request(app.getHttpServer())
+      .get(
+        '/navigation/history?startDate=2026-12-01T06:00:00.000Z&endDate=2026-12-18T06:00:00.000Z'
+      )
+      .expect(200);
+    expect(service.getNavigationHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: '2026-12-01T06:00:00.000Z',
+        endDate: '2026-12-18T06:00:00.000Z',
+      })
+    );
 
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
     expect(document.paths['/navigation/history'].get?.parameters).toEqual(

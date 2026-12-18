@@ -104,6 +104,20 @@ describe('NavigationService RoleMenus', () => {
     });
   });
 
+  it('uses exact UTC timestamp bounds for navigation history', async () => {
+    historyQueryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+    await service.getNavigationHistory({
+      startDate: '2026-12-01T06:00:00.000Z',
+      endDate: '2026-12-18T06:00:00.000Z',
+    });
+    expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.created_at >= :startDate', {
+      startDate: new Date('2026-12-01T06:00:00.000Z'),
+    });
+    expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.created_at < :endExclusive', {
+      endExclusive: new Date('2026-12-18T06:00:00.000Z'),
+    });
+  });
+
   it('lists complete Menu Item records using catalog filters', async () => {
     const menuItem = Object.assign(new MenuItemEntity(), {
       id: 'item-id',

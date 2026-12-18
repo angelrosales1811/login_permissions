@@ -365,7 +365,7 @@ export class NavigationController {
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Historial de navegación',
-    description: 'Incluye user_email y filtra created_at por startDate/endDate inclusivos en UTC.',
+    description: 'Incluye user_email y filtra created_at por fechas o instantes UTC.',
   })
   @ApiQuery({
     name: 'action',

@@ -83,8 +83,6 @@ describe('Session date filters', () => {
         expect.arrayContaining([
           expect.objectContaining({ name: 'startDate', required: false }),
           expect.objectContaining({ name: 'endDate', required: false }),
-          expect.objectContaining({ name: 'startAt', required: false }),
-          expect.objectContaining({ name: 'endBefore', required: false }),
         ])
       );
     }
@@ -118,7 +116,7 @@ describe('Session date filters', () => {
     'uses exact half-open UTC instants for the %s listing',
     async (path) => {
       await request(app.getHttpServer())
-        .get(`/sessions${path}?startAt=2026-12-16T06:00:00.000Z&endBefore=2026-12-17T06:00:00.000Z`)
+        .get(`/sessions${path}?startDate=2026-12-16T06:00:00.000Z&endDate=2026-12-17T06:00:00.000Z`)
         .expect(200);
       expect(query.getParameters()).toMatchObject({
         startDate: new Date('2026-12-16T06:00:00.000Z'),
@@ -130,7 +128,7 @@ describe('Session date filters', () => {
   it('uses exact UTC instants for session statistics', async () => {
     count.mockReset().mockResolvedValueOnce(3).mockResolvedValueOnce(2);
     await request(app.getHttpServer())
-      .get('/sessions/stats?startAt=2026-12-16T06:00:00.000Z&endBefore=2026-12-17T06:00:00.000Z')
+      .get('/sessions/stats?startDate=2026-12-16T06:00:00.000Z&endDate=2026-12-17T06:00:00.000Z')
       .expect(200);
     expect(count).toHaveBeenNthCalledWith(1, {
       where: {
@@ -143,21 +141,33 @@ describe('Session date filters', () => {
   });
 
   it.each([
-    ['startAt=2026-12-16T06:00:00Z', 'startDate', '2026-12-16T06:00:00Z'],
-    ['endBefore=2026-12-17T06:00:00Z', 'endExclusive', '2026-12-17T06:00:00Z'],
+    ['startDate=2026-12-16T06:00:00Z', 'startDate', '2026-12-16T06:00:00Z'],
+    ['endDate=2026-12-17T06:00:00Z', 'endExclusive', '2026-12-17T06:00:00Z'],
   ])('supports one-sided UTC instant ranges: %s', async (filter, key, value) => {
     await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(200);
     expect(query.getParameters()).toEqual({ [key]: new Date(value) });
   });
 
+  it('accepts fractional seconds and mixed date and instant bounds', async () => {
+    await request(app.getHttpServer())
+      .get('/sessions?startDate=2026-12-16T06:00:00.1Z&endDate=2026-12-16')
+      .expect(200);
+    expect(query.getParameters()).toEqual({
+      startDate: new Date('2026-12-16T06:00:00.100Z'),
+      endExclusive: new Date('2026-12-17T00:00:00.000Z'),
+    });
+  });
+
   it.each([
-    'startAt=2026-02-30T06:00:00.000Z',
-    'startAt=2026-12-16T24:00:00Z',
-    'startAt=2026-12-16T06:00:00',
-    'startAt=2026-12-16T06:00:00Z&endBefore=2026-12-16T06:00:00Z',
-    'startAt=2026-12-17T06:00:00Z&endBefore=2026-12-16T06:00:00Z',
-    'startDate=2026-12-16&endBefore=2026-12-17T06:00:00Z',
-  ])('rejects invalid or mixed instant filters: %s', async (filter) => {
+    'startDate=2026-02-30T06:00:00.000Z',
+    'startDate=2026-12-16T24:00:00Z',
+    'startDate=2026-12-16T06:00:00',
+    'startDate=2026-12-16T06:00:00.1234Z',
+    'startDate=2026-12-16T06:00:00%2B00:00',
+    'startDate=2026-12-16T06:00:00Z&endDate=2026-12-16T06:00:00Z',
+    'startDate=2026-12-17T06:00:00Z&endDate=2026-12-16T06:00:00Z',
+    'startAt=2026-12-16T06:00:00Z',
+  ])('rejects invalid instant filters: %s', async (filter) => {
     await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(400);
   });
 
@@ -203,7 +213,6 @@ describe('Session date filters', () => {
   it.each([
     'startDate=2026-02-29',
     'endDate=2026-13-01',
-    'startDate=2026-12-01T12:00:00Z',
     'startDate=',
     'startDate=2026-12-02&endDate=2026-12-01',
   ])('rejects invalid date filters: %s', async (filter) => {

@@ -7,13 +7,25 @@ export function getDateRange(filters: DateRangeQueryDto): {
   endExclusive?: Date;
 } {
   const { startDate, endDate } = filters;
-  if (startDate && endDate && startDate > endDate) {
-    throw new BadRequestException('startDate no puede ser posterior a endDate');
+  const start = startDate
+    ? new Date(startDate.length === 10 ? `${startDate}T00:00:00.000Z` : startDate)
+    : undefined;
+  const endExclusive = endDate
+    ? new Date(endDate.length === 10 ? `${endDate}T00:00:00.000Z` : endDate)
+    : undefined;
+  if (
+    (start && !Number.isFinite(start.getTime())) ||
+    (endExclusive && !Number.isFinite(endExclusive.getTime()))
+  ) {
+    throw new BadRequestException('Fechas UTC inválidas');
   }
-  const start = startDate ? new Date(`${startDate}T00:00:00.000Z`) : undefined;
-  const endExclusive = endDate ? new Date(`${endDate}T00:00:00.000Z`) : undefined;
-  if (endExclusive) {
+  if (endExclusive && endDate?.length === 10) {
     endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
+  }
+  if (start && endExclusive && start >= endExclusive) {
+    throw new BadRequestException(
+      'startDate no puede ser posterior a endDate ni igual a un fin exclusivo'
+    );
   }
   return { start, endExclusive };
 }

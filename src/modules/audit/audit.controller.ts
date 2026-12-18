@@ -41,7 +41,7 @@ export class AuditController {
     description: `Consulta security.audit_log con paginación y filtros opcionales.
 
 Filtros: page, limit (máximo 100), entity, action, userId, from, to y applicationId.
-Opcionalmente startDate/endDate filtran días completos en UTC y no se pueden
+Opcionalmente startDate/endDate filtran fechas o instantes UTC y no se pueden
 combinar con from/to. Cada evento incluye user_email.
 Las fechas usan formato ISO-8601. Acciones RBAC: CREATE, UPDATE, ACTIVATE,
 DEACTIVATE, ASSIGN_ROLE, REMOVE_ROLE, ASSIGN_MODULE, REMOVE_MODULE,
@@ -113,7 +113,7 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
   @ApiOperation({
     summary: 'Consultar historial completo de un registro RBAC',
     description:
-      'Devuelve eventos con user_email; startDate/endDate filtran created_at por días UTC.',
+      'Devuelve eventos con user_email; startDate/endDate filtran created_at por fechas o instantes UTC.',
   })
   @ApiParam({ name: 'entity', example: 'roles', description: 'Entidad RBAC en snake_case.' })
   @ApiParam({
@@ -155,7 +155,7 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
   @ApiOperation({
     summary: 'Consultar historial completo de una entidad RBAC',
     description:
-      'Devuelve eventos con user_email; startDate/endDate filtran created_at por días UTC.',
+      'Devuelve eventos con user_email; startDate/endDate filtran created_at por fechas o instantes UTC.',
   })
   @ApiParam({ name: 'entity', example: 'roles', description: 'Entidad RBAC en snake_case.' })
   @ApiResponse({
@@ -189,7 +189,8 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
   @Get('history')
   @ApiOperation({
     summary: 'Consultar historial global de auditoría',
-    description: 'Incluye user_email y filtros startDate/endDate sobre created_at por días UTC.',
+    description:
+      'Incluye user_email y filtros startDate/endDate sobre created_at por fechas o instantes UTC.',
   })
   @ApiResponse({
     status: 200,
@@ -236,7 +237,7 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
     summary: 'Consultar historial de accesos',
     description: `
 Consulta los accesos registrados en security.user_access_log.
-Incluye user_email y filtra created_at por startDate/endDate inclusivos en UTC.
+Incluye user_email y filtra created_at por fechas o instantes UTC.
 
 Fase:
 4A.19 Auditoría de Accesos

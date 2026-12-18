@@ -33,7 +33,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Listar sesiones',
     description:
-      'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Filtra por días UTC o por instantes UTC, sin mezclarlos. Los datos no disponibles se devuelven como null.',
+      'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Filtra por fechas o instantes UTC. Los datos no disponibles se devuelven como null.',
   })
   @ApiResponse({
     status: 200,
@@ -51,7 +51,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Listar sesiones activas',
     description:
-      'Obtiene sesiones actualmente activas con user_email; filtra login_at por días o instantes UTC, sin mezclarlos.',
+      'Obtiene sesiones actualmente activas con user_email; filtra login_at por fechas o instantes UTC.',
   })
   @ApiResponse({
     status: 200,
@@ -68,7 +68,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Consultar estadísticas de sesiones',
     description:
-      'Totales por login_at, filtrados por días o instantes UTC sin mezclarlos; active refleja el estado actual.',
+      'Totales por login_at, filtrados por fechas o instantes UTC; active refleja el estado actual.',
   })
   @ApiResponse({ status: 200, description: 'Estadísticas de sesiones obtenidas correctamente' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
@@ -80,7 +80,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Consultar mis sesiones',
     description:
-      'Obtiene sesiones propias con user_email y filtros de login_at por días o instantes UTC, sin mezclarlos.',
+      'Obtiene sesiones propias con user_email y filtros de login_at por fechas o instantes UTC.',
   })
   @ApiResponse({
     status: 200,

@@ -119,6 +119,9 @@ describe('MonitoringController HTTP integration', () => {
       await request(app.getHttpServer())
         .get(`/api/v1${path}?startDate=2026-12-01&endDate=2026-12-31`)
         .expect(200);
+      await request(app.getHttpServer())
+        .get(`/api/v1${path}?startDate=2026-12-01T06:00:00.000Z&endDate=2026-12-18T06:00:00.000Z`)
+        .expect(200);
       await request(app.getHttpServer()).get(`/api/v1${path}?startDate=2026-02-29`).expect(400);
     }
     expect(usersService.getActiveUsers).toHaveBeenCalledWith(

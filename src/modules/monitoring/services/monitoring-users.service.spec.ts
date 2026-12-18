@@ -158,6 +158,21 @@ describe('MonitoringUsersService', () => {
     ]);
   });
 
+  it.each(['getActiveUsers', 'getTopUsers', 'getInactiveUsers'] as const)(
+    '%s uses exact UTC instants for the period',
+    async (method) => {
+      query.mockResolvedValue([]);
+      await service[method](
+        Object.assign(new MonitoringPeriodPageQueryDto(), {
+          startDate: '2026-12-01T06:00:00.000Z',
+          endDate: '2026-12-18T06:00:00.000Z',
+        })
+      );
+      expect(query.mock.calls[0][1]?.[0]).toEqual(new Date('2026-12-01T06:00:00.000Z'));
+      expect(query.mock.calls[0][1]?.[6]).toEqual(new Date('2026-12-18T06:00:00.000Z'));
+    }
+  );
+
   it('rejects a reversed range without querying the database', async () => {
     await expect(
       service.getActiveUsers(
