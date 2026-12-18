@@ -83,6 +83,8 @@ describe('Session date filters', () => {
         expect.arrayContaining([
           expect.objectContaining({ name: 'startDate', required: false }),
           expect.objectContaining({ name: 'endDate', required: false }),
+          expect.objectContaining({ name: 'startAt', required: false }),
+          expect.objectContaining({ name: 'endBefore', required: false }),
         ])
       );
     }
@@ -110,6 +112,53 @@ describe('Session date filters', () => {
       startDate: new Date('2024-02-29T00:00:00.000Z'),
       endExclusive: new Date('2024-03-01T00:00:00.000Z'),
     });
+  });
+
+  it.each(['', '/active', '/me'])(
+    'uses exact half-open UTC instants for the %s listing',
+    async (path) => {
+      await request(app.getHttpServer())
+        .get(`/sessions${path}?startAt=2026-12-16T06:00:00.000Z&endBefore=2026-12-17T06:00:00.000Z`)
+        .expect(200);
+      expect(query.getParameters()).toMatchObject({
+        startDate: new Date('2026-12-16T06:00:00.000Z'),
+        endExclusive: new Date('2026-12-17T06:00:00.000Z'),
+      });
+    }
+  );
+
+  it('uses exact UTC instants for session statistics', async () => {
+    count.mockReset().mockResolvedValueOnce(3).mockResolvedValueOnce(2);
+    await request(app.getHttpServer())
+      .get('/sessions/stats?startAt=2026-12-16T06:00:00.000Z&endBefore=2026-12-17T06:00:00.000Z')
+      .expect(200);
+    expect(count).toHaveBeenNthCalledWith(1, {
+      where: {
+        login_at: And(
+          MoreThanOrEqual(new Date('2026-12-16T06:00:00.000Z')),
+          LessThan(new Date('2026-12-17T06:00:00.000Z'))
+        ),
+      },
+    });
+  });
+
+  it.each([
+    ['startAt=2026-12-16T06:00:00Z', 'startDate', '2026-12-16T06:00:00Z'],
+    ['endBefore=2026-12-17T06:00:00Z', 'endExclusive', '2026-12-17T06:00:00Z'],
+  ])('supports one-sided UTC instant ranges: %s', async (filter, key, value) => {
+    await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(200);
+    expect(query.getParameters()).toEqual({ [key]: new Date(value) });
+  });
+
+  it.each([
+    'startAt=2026-02-30T06:00:00.000Z',
+    'startAt=2026-12-16T24:00:00Z',
+    'startAt=2026-12-16T06:00:00',
+    'startAt=2026-12-16T06:00:00Z&endBefore=2026-12-16T06:00:00Z',
+    'startAt=2026-12-17T06:00:00Z&endBefore=2026-12-16T06:00:00Z',
+    'startDate=2026-12-16&endBefore=2026-12-17T06:00:00Z',
+  ])('rejects invalid or mixed instant filters: %s', async (filter) => {
+    await request(app.getHttpServer()).get(`/sessions?${filter}`).expect(400);
   });
 
   it.each([

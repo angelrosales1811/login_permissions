@@ -23,7 +23,14 @@ export function applyDateRange<T extends ObjectLiteral>(
   column: string,
   filters: DateRangeQueryDto
 ): void {
-  const { start, endExclusive } = getDateRange(filters);
+  applyDateRangeBounds(query, column, getDateRange(filters));
+}
+
+export function applyDateRangeBounds<T extends ObjectLiteral>(
+  query: SelectQueryBuilder<T>,
+  column: string,
+  { start, endExclusive }: { start?: Date; endExclusive?: Date }
+): void {
   if (start) {
     query.andWhere(`${column} >= :startDate`, { startDate: start });
   }

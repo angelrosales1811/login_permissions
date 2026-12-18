@@ -1,12 +1,37 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { And, FindOptionsWhere, LessThan, MoreThanOrEqual, Repository } from 'typeorm';
-import { applyDateRange, getDateRange } from '../../common/utils/date-range.util';
+import { applyDateRangeBounds, getDateRange } from '../../common/utils/date-range.util';
 import { UserSession } from '../auth/entities/user-session.entity';
 import { UserProfile } from '../users/entities/user-profile.entity';
 import { SessionQueryDto } from './dto/session-query.dto';
 
 type SessionWithEmail = UserSession & { user_email: string | null };
+
+function getSessionDateRange(filters: SessionQueryDto): { start?: Date; endExclusive?: Date } {
+  const { startAt, endBefore, startDate, endDate } = filters;
+  if (startAt === undefined && endBefore === undefined) return getDateRange(filters);
+  if (startDate !== undefined || endDate !== undefined) {
+    throw new BadRequestException('No se pueden combinar fechas e instantes UTC');
+  }
+  const start = startAt === undefined ? undefined : new Date(startAt);
+  const endExclusive = endBefore === undefined ? undefined : new Date(endBefore);
+  if (
+    (start && !Number.isFinite(start.getTime())) ||
+    (endExclusive && !Number.isFinite(endExclusive.getTime()))
+  ) {
+    throw new BadRequestException('Instantes UTC inválidos');
+  }
+  if (start && endExclusive && start >= endExclusive) {
+    throw new BadRequestException('startAt debe ser anterior a endBefore');
+  }
+  return { start, endExclusive };
+}
 
 @Injectable()
 export class SessionsService {
@@ -35,7 +60,7 @@ export class SessionsService {
     if (criteria?.userId) {
       query.andWhere('session.user_id = :userId', { userId: criteria.userId });
     }
-    applyDateRange(query, 'session.login_at', filters);
+    applyDateRangeBounds(query, 'session.login_at', getSessionDateRange(filters));
 
     const { entities, raw } = await query.getRawAndEntities<{
       session_id: string;
@@ -88,7 +113,7 @@ export class SessionsService {
   async getStats(
     filters: SessionQueryDto = {}
   ): Promise<{ total: number; active: number; inactive: number }> {
-    const { start, endExclusive } = getDateRange(filters);
+    const { start, endExclusive } = getSessionDateRange(filters);
     const where: FindOptionsWhere<UserSession> = {};
     if (start && endExclusive) {
       where.login_at = And(MoreThanOrEqual(start), LessThan(endExclusive));
