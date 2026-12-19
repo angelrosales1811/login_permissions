@@ -77,8 +77,8 @@ The same optional UTC day filters are supported on:
   `/audit/rbac/entity/:entity`: filter event `created_at`; each event includes
   `user_email` from its user profile or `null` when unavailable. The new date
   filters cannot be combined with the existing `from`/`to` or
-  `fromDate`/`toDate` filters. Existing access-history filters other than the
-  new dates retain their previous behavior.
+  `fromDate`/`toDate` filters. Other access-history filters retain their
+  previous behavior, except that `userId` now filters by user.
 - `GET /api/v1/monitoring/users/active`, `/users/top`, and `/users/inactive`:
   filter session and successful access activity. User items include both the
   existing `email` and `user_email`. With an explicit range, inactive means no
@@ -87,6 +87,39 @@ The same optional UTC day filters are supported on:
 - `GET /api/v1/monitoring/catalogs/top-used` and `/applications/top-used`:
   filter access timestamps before grouping; `/catalogs/recent` filters catalog
   creation timestamps.
+
+### Filtros de auditoría, navegación y usuarios activos
+
+Los siguientes endpoints aceptan opcionalmente `startDate`, `endDate` y
+`user_id`, por separado o combinados con AND. `user_id` debe ser un UUID e
+identifica al usuario que generó el evento; en usuarios activos identifica el
+perfil. Los permisos y la autenticación existentes siguen aplicando.
+
+Las fechas UTC aceptan `YYYY-MM-DD` o un instante ISO 8601 terminado en `Z`.
+El inicio es inclusivo; el fin incluye todo el día si se envía una fecha, y es
+exclusivo si se envía un instante. Rangos inválidos y UUID inválidos producen
+HTTP 400. En usuarios activos, un rango explícito sustituye la ventana `days`;
+sin fechas se conserva la ventana predeterminada de 30 días.
+
+En `/audit`, `/audit/history`, `/audit/rbac` y `/audit/access-history`, se
+mantiene el alias anterior `userId`; si se envían ambos nombres con UUID
+distintos, la respuesta es HTTP 400. `/audit` devuelve ahora la misma respuesta
+paginada que `/audit/history`. Las métricas se calculan sobre los eventos que
+coinciden con los filtros.
+
+Ejemplos (sustituir UUID y fechas según corresponda):
+
+```text
+https://login-permissions.vercel.app/api/v1/navigation/history?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/rbac?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/rbac/entity/roles/223e4567-e89b-42d3-a456-426614174000?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/rbac/entity/roles?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/history?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/access-history?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit/rbac-metrics?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/audit?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+https://login-permissions.vercel.app/api/v1/monitoring/users/active?startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000
+```
 
 On Monitoring endpoints, an explicit `startDate` or `endDate` replaces the
 rolling `days` window, including when only one boundary is provided. The

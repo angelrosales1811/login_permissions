@@ -13,6 +13,7 @@ import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import {
+  MonitoringActiveUsersQueryDto,
   MonitoringPageQueryDto,
   MonitoringPeriodLimitQueryDto,
   MonitoringPeriodPageQueryDto,
@@ -70,7 +71,7 @@ export class MonitoringController {
   @ApiBadRequestResponse({ description: 'days, page o limit fuera del rango permitido.' })
   @ApiResponse({ status: 200, type: MonitoringUsersResponseDto })
   getActiveUsers(
-    @Query() query: MonitoringPeriodPageQueryDto
+    @Query() query: MonitoringActiveUsersQueryDto
   ): Promise<MonitoringUsersResponseDto> {
     return this.usersService.getActiveUsers(query);
   }

@@ -6,7 +6,10 @@ import {
   MonitoringTopUsersResponseDto,
   MonitoringUsersResponseDto,
 } from '../dto/monitoring-response.dto';
-import { MonitoringPeriodPageQueryDto } from '../dto/monitoring-query.dto';
+import {
+  MonitoringActiveUsersQueryDto,
+  MonitoringPeriodPageQueryDto,
+} from '../dto/monitoring-query.dto';
 import { formatMonitoringDate, getMonitoringRange } from '../monitoring-date.util';
 
 interface UserActivityRaw {
@@ -85,7 +88,7 @@ const HISTORY_ACTIVITY_CTES = `
 export class MonitoringUsersService {
   constructor(private readonly dataSource: DataSource) {}
 
-  async getActiveUsers(query: MonitoringPeriodPageQueryDto): Promise<MonitoringUsersResponseDto> {
+  async getActiveUsers(query: MonitoringActiveUsersQueryDto): Promise<MonitoringUsersResponseDto> {
     const range = getMonitoringRange(query, query.days);
     const offset = (query.page - 1) * query.limit;
     const rows = await this.dataSource.query<UserActivityRaw[]>(
@@ -99,6 +102,7 @@ export class MonitoringUsersService {
       FROM activity
       INNER JOIN public.user_profiles profile ON profile.id = activity.user_id
       WHERE profile.active IS TRUE ${range.explicit ? '' : 'AND activity.last_activity >= $1'}
+      ${query.user_id ? `AND profile.id = $${range.explicit ? 8 : 7}` : ''}
       ORDER BY activity.last_activity DESC, profile.id
       LIMIT $5 OFFSET $6`,
       [
@@ -109,6 +113,7 @@ export class MonitoringUsersService {
         query.limit,
         offset,
         ...(range.explicit ? [range.endExclusive] : []),
+        ...(query.user_id ? [query.user_id] : []),
       ]
     );
 

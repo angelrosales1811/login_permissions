@@ -45,7 +45,7 @@ import { MenuMenuItemsService } from './menu-menu-items.service';
 import { toHomologatedNamedEntity } from '../../common/mappers/homologated-name.mapper';
 import { pickProperties } from '../../common/utils/pick-properties.util';
 import { requireFound } from '../../common/utils/entity-lookup.util';
-import { applyDateRange } from '../../common/utils/date-range.util';
+import { applyUserDateFilters } from '../../common/utils/user-date-filter.util';
 import { addUserEmails } from '../../common/utils/user-email.util';
 import { Application } from '../applications/entities/application.entity';
 
@@ -335,7 +335,7 @@ export class NavigationService {
     qb.skip((page - 1) * limit);
     qb.take(limit);
 
-    applyDateRange(qb, 'audit.created_at', query);
+    applyUserDateFilters(qb, 'audit.created_at', 'audit.user_id', query);
     const [items, total] = await qb.getManyAndCount();
     const itemsWithEmail = await addUserEmails(
       items,

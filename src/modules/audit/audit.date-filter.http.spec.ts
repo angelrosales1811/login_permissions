@@ -22,6 +22,7 @@ describe('Audit date filters over HTTP', () => {
     take: jest.fn().mockReturnThis(),
     getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
     getMany: jest.fn().mockResolvedValue([]),
+    getCount: jest.fn().mockResolvedValue(0),
   };
   const repository = { createQueryBuilder: jest.fn().mockReturnValue(query) };
   const routes = [
@@ -30,6 +31,8 @@ describe('Audit date filters over HTTP', () => {
     '/audit/rbac',
     '/audit/rbac/entity/roles',
     '/audit/rbac/entity/roles/123e4567-e89b-42d3-a456-426614174000',
+    '/audit/rbac-metrics',
+    '/audit',
   ];
 
   beforeAll(async () => {
@@ -61,10 +64,17 @@ describe('Audit date filters over HTTP', () => {
     await request(app.getHttpServer())
       .get(`${route}?startDate=2026-12-01&endDate=2026-12-31`)
       .expect(200);
+    await request(app.getHttpServer()).get(`${route}?startDate=2026-12-01`).expect(200);
+    await request(app.getHttpServer()).get(`${route}?endDate=2026-12-31`).expect(200);
     await request(app.getHttpServer()).get(`${route}?startDate=2026-02-29`).expect(400);
     await request(app.getHttpServer())
       .get(`${route}?startDate=2026-12-02&endDate=2026-12-01`)
       .expect(400);
+  });
+
+  it('returns the paginated history shape from the audit root', async () => {
+    const response = await request(app.getHttpServer()).get('/audit').expect(200);
+    expect(response.body).toEqual({ total: 0, page: 1, limit: 50, items: [] });
   });
 
   it.each(routes)('applies exact UTC timestamp bounds on %s', async (route) => {
@@ -80,6 +90,39 @@ describe('Audit date filters over HTTP', () => {
       endExclusive: new Date('2026-12-18T06:00:00.000Z'),
     });
   });
+
+  it.each(routes)('filters by user independently or with dates on %s', async (route) => {
+    const userId = '123e4567-e89b-42d3-a456-426614174000';
+    const alias = route.includes('access-history') ? 'access' : 'audit';
+    query.andWhere.mockClear();
+    await request(app.getHttpServer()).get(`${route}?user_id=${userId}`).expect(200);
+    expect(query.andWhere).toHaveBeenCalledWith(`${alias}.user_id = :filterUserId`, {
+      filterUserId: userId,
+    });
+    await request(app.getHttpServer())
+      .get(`${route}?startDate=2026-12-01&endDate=2026-12-31&user_id=${userId}`)
+      .expect(200);
+    await request(app.getHttpServer()).get(`${route}?user_id=invalid`).expect(400);
+    await request(app.getHttpServer()).get(route).expect(200);
+  });
+
+  it.each(['/audit', '/audit/history', '/audit/rbac', '/audit/access-history'])(
+    'supports the legacy userId and rejects conflicting identifiers on %s',
+    async (route) => {
+      const userId = '123e4567-e89b-42d3-a456-426614174000';
+      query.andWhere.mockClear();
+      await request(app.getHttpServer())
+        .get(`${route}?userId=${userId}&user_id=${userId}`)
+        .expect(200);
+      expect(query.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('.user_id = :filterUserId'),
+        { filterUserId: userId }
+      );
+      await request(app.getHttpServer())
+        .get(`${route}?userId=${userId}&user_id=223e4567-e89b-42d3-a456-426614174000`)
+        .expect(400);
+    }
+  );
 
   it('rejects mixing new and legacy filters', async () => {
     await request(app.getHttpServer())
@@ -98,11 +141,14 @@ describe('Audit date filters over HTTP', () => {
       '/audit/rbac',
       '/audit/rbac/entity/{entity}',
       '/audit/rbac/entity/{entity}/{id}',
+      '/audit/rbac-metrics',
+      '/audit',
     ]) {
       expect(document.paths[path].get?.parameters).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: 'startDate', required: false }),
           expect.objectContaining({ name: 'endDate', required: false }),
+          expect.objectContaining({ name: 'user_id', required: false }),
         ])
       );
     }

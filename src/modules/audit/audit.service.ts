@@ -8,8 +8,9 @@ import { Injectable } from '@nestjs/common';
 
 import { AUDIT_ACTIONS } from '../../common/constants/audit-actions.constant';
 import { IAM_APPLICATION_ID } from '../../common/constants/iam-application.constant';
-import { DateRangeQueryDto } from '../../common/dto/date-range-query.dto';
-import { applyDateRange, rejectMixedDateFilters } from '../../common/utils/date-range.util';
+import { UserDateRangeQueryDto } from '../../common/dto/user-date-range-query.dto';
+import { rejectMixedDateFilters } from '../../common/utils/date-range.util';
+import { applyUserDateFilters } from '../../common/utils/user-date-filter.util';
 import { addUserEmails } from '../../common/utils/user-email.util';
 import { CreateAuditDto } from './dto/create-audit.dto';
 import { AuditResponseDto } from './dto/audit-response.dto';
@@ -46,12 +47,6 @@ export class AuditService {
       });
     }
 
-    if (filters.userId) {
-      query.andWhere('audit.user_id = :userId', {
-        userId: filters.userId,
-      });
-    }
-
     if (filters.fromDate) {
       query.andWhere('audit.created_at >= :fromDate', {
         fromDate: filters.fromDate,
@@ -63,7 +58,7 @@ export class AuditService {
         toDate: filters.toDate,
       });
     }
-    applyDateRange(query, 'audit.created_at', filters);
+    applyUserDateFilters(query, 'audit.created_at', 'audit.user_id', filters);
 
     query
       .orderBy('audit.created_at', 'DESC')
@@ -100,16 +95,13 @@ export class AuditService {
         action: filters.action,
       });
     }
-    if (filters.userId) {
-      query.andWhere('audit.user_id = :userId', { userId: filters.userId });
-    }
     if (filters.from) {
       query.andWhere('audit.created_at >= :from', { from: filters.from });
     }
     if (filters.to) {
       query.andWhere('audit.created_at <= :to', { to: filters.to });
     }
-    applyDateRange(query, 'audit.created_at', filters);
+    applyUserDateFilters(query, 'audit.created_at', 'audit.user_id', filters);
 
     const [items, total] = await query
       .orderBy('audit.created_at', 'DESC')
@@ -130,7 +122,7 @@ export class AuditService {
 
   async getRbacEntityHistory(
     entity: string,
-    filters: DateRangeQueryDto = {}
+    filters: UserDateRangeQueryDto = {}
   ): Promise<AuditResponseDto[]> {
     const query = this.auditRepository
       .createQueryBuilder('audit')
@@ -138,7 +130,7 @@ export class AuditService {
       .andWhere('LOWER(audit.entity_name) = LOWER(:entity)', { entity })
       .orderBy('audit.created_at', 'DESC')
       .addOrderBy('audit.id', 'DESC');
-    applyDateRange(query, 'audit.created_at', filters);
+    applyUserDateFilters(query, 'audit.created_at', 'audit.user_id', filters);
     const items = await query.getMany();
     return (await addUserEmails(items, this.auditRepository.manager, (item) => item.userId)).map(
       (item) => this.toAuditResponse(item)
@@ -148,7 +140,7 @@ export class AuditService {
   async getRbacRecordHistory(
     entity: string,
     id: string,
-    filters: DateRangeQueryDto = {}
+    filters: UserDateRangeQueryDto = {}
   ): Promise<AuditResponseDto[]> {
     const query = this.auditRepository
       .createQueryBuilder('audit')
@@ -157,7 +149,7 @@ export class AuditService {
       .andWhere('audit.record_id = :recordId', { recordId: id })
       .orderBy('audit.created_at', 'DESC')
       .addOrderBy('audit.id', 'DESC');
-    applyDateRange(query, 'audit.created_at', filters);
+    applyUserDateFilters(query, 'audit.created_at', 'audit.user_id', filters);
     const items = await query.getMany();
     return (await addUserEmails(items, this.auditRepository.manager, (item) => item.userId)).map(
       (item) => this.toAuditResponse(item)
@@ -200,7 +192,7 @@ export class AuditService {
       .createQueryBuilder('access')
       .orderBy('access.created_at', 'DESC')
       .take(500);
-    applyDateRange(query, 'access.created_at', filters);
+    applyUserDateFilters(query, 'access.created_at', 'access.user_id', filters);
     const items = await query.getMany();
     return addUserEmails(items, this.accessRepository.manager, (item) => item.user_id);
   }
@@ -219,10 +211,6 @@ export class AuditService {
     return 'This action adds a new audit';
   }
 
-  findAll() {
-    return `This action returns all audit`;
-  }
-
   findOne(id: number) {
     return `This action returns a #${id} audit`;
   }
@@ -236,7 +224,14 @@ export class AuditService {
     return `This action removes a #${id} audit`;
   }
 
-  async getRbacMetrics() {
+  async getRbacMetrics(filters: UserDateRangeQueryDto = {}) {
+    const countAction = (action: string) => {
+      const query = this.auditRepository
+        .createQueryBuilder('audit')
+        .where('audit.action = :action', { action });
+      applyUserDateFilters(query, 'audit.created_at', 'audit.user_id', filters);
+      return query.getCount();
+    };
     const [
       cacheHit,
       cacheMiss,
@@ -245,41 +240,12 @@ export class AuditService {
       invalidSession,
       refreshTokenReused,
     ] = await Promise.all([
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.CACHE_HIT,
-        },
-      }),
-
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.CACHE_MISS,
-        },
-      }),
-
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.CACHE_RECOVERED,
-        },
-      }),
-
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.PERMISSION_DENIED,
-        },
-      }),
-
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.INVALID_SESSION,
-        },
-      }),
-
-      this.auditRepository.count({
-        where: {
-          action: AUDIT_ACTIONS.REFRESH_TOKEN_REUSE_DETECTED,
-        },
-      }),
+      countAction(AUDIT_ACTIONS.CACHE_HIT),
+      countAction(AUDIT_ACTIONS.CACHE_MISS),
+      countAction(AUDIT_ACTIONS.CACHE_RECOVERED),
+      countAction(AUDIT_ACTIONS.PERMISSION_DENIED),
+      countAction(AUDIT_ACTIONS.INVALID_SESSION),
+      countAction(AUDIT_ACTIONS.REFRESH_TOKEN_REUSE_DETECTED),
     ]);
 
     return {

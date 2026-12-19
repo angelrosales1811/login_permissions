@@ -14,6 +14,7 @@ describe('Audit history date filters and user emails', () => {
     take: jest.fn().mockReturnThis(),
     getManyAndCount: jest.fn(),
     getMany: jest.fn(),
+    getCount: jest.fn(),
   };
   const profiles = { find: jest.fn() };
   const repository = {
@@ -67,6 +68,27 @@ describe('Audit history date filters and user emails', () => {
     const items = await service.getAccessHistory();
     expect(items.map((item) => item.user_email)).toEqual([null, null]);
     expect(profiles.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies both filters to each metric count', async () => {
+    query.getCount.mockResolvedValue(3);
+    const userId = '123e4567-e89b-42d3-a456-426614174000';
+    const result = await service.getRbacMetrics({ ...dates, user_id: userId });
+    expect(result).toEqual({
+      cacheHit: 3,
+      cacheMiss: 3,
+      cacheRecovered: 3,
+      permissionDenied: 3,
+      invalidSession: 3,
+      refreshTokenReused: 3,
+    });
+    expect(query.getCount).toHaveBeenCalledTimes(6);
+    expect(
+      query.andWhere.mock.calls.filter(([clause]) => clause === 'audit.user_id = :filterUserId')
+    ).toHaveLength(6);
+    expect(
+      query.andWhere.mock.calls.filter(([clause]) => clause === 'audit.created_at < :endExclusive')
+    ).toHaveLength(6);
   });
 
   it('rejects reversed ranges and combinations with legacy date filters', async () => {

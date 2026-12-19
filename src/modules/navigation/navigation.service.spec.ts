@@ -93,9 +93,13 @@ describe('NavigationService RoleMenus', () => {
     const result = await service.getNavigationHistory({
       startDate: '2026-12-01',
       endDate: '2026-12-01',
+      user_id: '123e4567-e89b-42d3-a456-426614174000',
     });
 
     expect(result.items[0].user_email).toBe('user@example.test');
+    expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.user_id = :filterUserId', {
+      filterUserId: '123e4567-e89b-42d3-a456-426614174000',
+    });
     expect(historyQueryBuilder.andWhere).toHaveBeenCalledWith('audit.created_at >= :startDate', {
       startDate: new Date('2026-12-01T00:00:00.000Z'),
     });

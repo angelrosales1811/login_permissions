@@ -46,6 +46,13 @@ describe('Navigation history date filters over HTTP', () => {
     );
     await request(app.getHttpServer()).get('/navigation/history?endDate=2026-02-29').expect(400);
     await request(app.getHttpServer())
+      .get('/navigation/history?user_id=123e4567-e89b-42d3-a456-426614174000')
+      .expect(200);
+    expect(service.getNavigationHistory).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: '123e4567-e89b-42d3-a456-426614174000' })
+    );
+    await request(app.getHttpServer()).get('/navigation/history?user_id=invalid').expect(400);
+    await request(app.getHttpServer())
       .get(
         '/navigation/history?startDate=2026-12-01T06:00:00.000Z&endDate=2026-12-18T06:00:00.000Z'
       )
@@ -62,6 +69,7 @@ describe('Navigation history date filters over HTTP', () => {
       expect.arrayContaining([
         expect.objectContaining({ name: 'startDate', required: false }),
         expect.objectContaining({ name: 'endDate', required: false }),
+        expect.objectContaining({ name: 'user_id', required: false }),
       ])
     );
   });

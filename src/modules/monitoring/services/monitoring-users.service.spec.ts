@@ -83,6 +83,22 @@ describe('MonitoringUsersService', () => {
     ]);
   });
 
+  it.each([false, true])(
+    'filters active users by UUID with explicit range: %s',
+    async (explicit) => {
+      query.mockResolvedValue([]);
+      const userId = '123e4567-e89b-42d3-a456-426614174000';
+      await service.getActiveUsers(
+        Object.assign(new MonitoringPeriodPageQueryDto(), {
+          user_id: userId,
+          ...(explicit ? { startDate: '2026-12-01', endDate: '2026-12-31' } : {}),
+        })
+      );
+      expect(query.mock.calls[0][0]).toContain(`AND profile.id = $${explicit ? 8 : 7}`);
+      expect(query.mock.calls[0][1]?.[explicit ? 7 : 6]).toBe(userId);
+    }
+  );
+
   it('represents users with no activity without inventing a last access time', async () => {
     query.mockResolvedValue([
       {

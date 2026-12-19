@@ -1,7 +1,8 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { DateRangeQueryDto } from '../../../common/dto/date-range-query.dto';
+import { UserIdQueryDto } from '../../../common/dto/user-date-range-query.dto';
 
 export class MonitoringPeriodQueryDto extends DateRangeQueryDto {
   @ApiPropertyOptional({ default: 30, minimum: 1, maximum: 365 })
@@ -46,6 +47,11 @@ export class MonitoringPeriodPageQueryDto extends MonitoringPeriodQueryDto {
   @Max(100)
   limit = 25;
 }
+
+export class MonitoringActiveUsersQueryDto extends IntersectionType(
+  MonitoringPeriodPageQueryDto,
+  UserIdQueryDto
+) {}
 
 export class MonitoringPeriodLimitQueryDto extends MonitoringPeriodQueryDto {
   @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 100 })

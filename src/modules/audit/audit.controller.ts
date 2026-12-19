@@ -25,7 +25,7 @@ import { AuditPaginationResponseDto } from './dto/audit-pagination-response.dto'
 import { AuditResponseDto } from './dto/audit-response.dto';
 import { GetAuditQueryDto } from './dto/get-audit-query.dto';
 import { UserAccessHistoryQueryDto } from './dto/user-access-history-query.dto';
-import { DateRangeQueryDto } from '../../common/dto/date-range-query.dto';
+import { UserDateRangeQueryDto } from '../../common/dto/user-date-range-query.dto';
 
 @ApiTags('Audit')
 @ApiBearerAuth()
@@ -146,7 +146,7 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
   getRbacRecordHistory(
     @Param('entity') entity: string,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Query() filters: DateRangeQueryDto
+    @Query() filters: UserDateRangeQueryDto
   ): Promise<AuditResponseDto[]> {
     return this.auditService.getRbacRecordHistory(entity, id, filters);
   }
@@ -181,7 +181,7 @@ Ejemplo: GET /audit/rbac?page=1&limit=25&entity=roles&action=UPDATE`,
   })
   getRbacEntityHistory(
     @Param('entity') entity: string,
-    @Query() filters: DateRangeQueryDto
+    @Query() filters: UserDateRangeQueryDto
   ): Promise<AuditResponseDto[]> {
     return this.auditService.getRbacEntityHistory(entity, filters);
   }
@@ -277,8 +277,8 @@ Base para:
     status: 200,
     description: 'Métricas RBAC obtenidas correctamente',
   })
-  getRbacMetrics() {
-    return this.auditService.getRbacMetrics();
+  getRbacMetrics(@Query() filters: UserDateRangeQueryDto) {
+    return this.auditService.getRbacMetrics(filters);
   }
 
   @Get('entities')
@@ -315,8 +315,8 @@ Base para:
   }
 
   @Get()
-  findAll() {
-    return this.auditService.findAll();
+  findAll(@Query() filters: AuditHistoryQueryDto) {
+    return this.auditService.getHistory(filters);
   }
 
   @Get(':id')

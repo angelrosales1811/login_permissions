@@ -107,6 +107,21 @@ describe('MonitoringController HTTP integration', () => {
       .expect(400);
   });
 
+  it('accepts a user filter only on active users and validates its UUID', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/users/active?user_id=123e4567-e89b-42d3-a456-426614174000')
+      .expect(200);
+    expect(usersService.getActiveUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ user_id: '123e4567-e89b-42d3-a456-426614174000' })
+    );
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/users/active?user_id=invalid')
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/users/top?user_id=123e4567-e89b-42d3-a456-426614174000')
+      .expect(400);
+  });
+
   it('accepts explicit UTC dates on every period endpoint and rejects invalid dates', async () => {
     for (const path of [
       '/monitoring/users/active',
@@ -131,6 +146,9 @@ describe('MonitoringController HTTP integration', () => {
 
   it('documents the date parameters on Monitoring period endpoints', () => {
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    expect(document.paths['/api/v1/monitoring/users/active'].get?.parameters).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'user_id', required: false })])
+    );
     for (const path of [
       '/api/v1/monitoring/users/active',
       '/api/v1/monitoring/users/top',
