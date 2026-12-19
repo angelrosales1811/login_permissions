@@ -41,6 +41,7 @@ import { AuditLog } from '../audit/entities/audit-log.entity';
 import { UserRole } from '../roles/entities/user-role.entity';
 
 import { NavigationHistoryQueryDto } from './dto/navigation-history-query.dto';
+import { NavigationExportQueryDto } from './dto/navigation-export-query.dto';
 import { MenuMenuItemsService } from './menu-menu-items.service';
 import { toHomologatedNamedEntity } from '../../common/mappers/homologated-name.mapper';
 import { pickProperties } from '../../common/utils/pick-properties.util';
@@ -359,20 +360,32 @@ export class NavigationService {
     };
   }
 
-  async exportNavigation(format: 'json' | 'csv') {
-    const menus = await this.menuRepository.find({
-      order: {
-        displayOrder: 'ASC',
-      },
-    });
+  async exportNavigation(query: NavigationExportQueryDto) {
+    const format = query.format ?? 'json';
+    const menusQuery = this.menuRepository
+      .createQueryBuilder('menu')
+      .orderBy('menu.displayOrder', 'ASC');
+    const itemsQuery = this.menuItemRepository.createQueryBuilder('item');
+    const associationsQuery = this.menuMenuItemRepository
+      .createQueryBuilder('association')
+      .orderBy('association.menuId', 'ASC')
+      .addOrderBy('association.displayOrder', 'ASC');
+    const roleMenusQuery = this.roleMenuRepository.createQueryBuilder('roleMenu');
 
-    const items = await this.menuItemRepository.find();
+    applyUserDateFilters(menusQuery, 'menu.created_at', 'menu.created_by', query);
+    applyUserDateFilters(itemsQuery, 'item.created_at', 'item.created_by', query);
+    applyUserDateFilters(
+      associationsQuery,
+      'association.created_at',
+      'association.created_by',
+      query
+    );
+    applyUserDateFilters(roleMenusQuery, 'roleMenu.created_at', 'roleMenu.created_by', query);
 
-    const menuItemAssociations = await this.menuMenuItemRepository.find({
-      order: { menuId: 'ASC', displayOrder: 'ASC' },
-    });
-
-    const roleMenus = await this.roleMenuRepository.find();
+    const menus = await menusQuery.getMany();
+    const items = await itemsQuery.getMany();
+    const menuItemAssociations = await associationsQuery.getMany();
+    const roleMenus = await roleMenusQuery.getMany();
 
     await this.auditLogService.record({
       action: AUDIT_ACTIONS.EXPORT_NAVIGATION,

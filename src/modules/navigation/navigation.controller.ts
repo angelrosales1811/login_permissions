@@ -390,6 +390,8 @@ export class NavigationController {
   @Permissions('app_aim', 'resource_iam_navigation', '444')
   @ApiOperation({
     summary: 'Exportar configuración de navegación',
+    description:
+      'Filtra cada colección por created_at y created_by de forma independiente; las asociaciones pueden quedar sin sus entidades relacionadas.',
   })
   @ApiQuery({
     name: 'format',
@@ -400,7 +402,7 @@ export class NavigationController {
     @Query()
     query: NavigationExportQueryDto
   ) {
-    return this.navigationService.exportNavigation(query.format ?? 'json');
+    return this.navigationService.exportNavigation(query);
   }
 
   /////////////////////////////

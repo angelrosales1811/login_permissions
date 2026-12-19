@@ -117,6 +117,30 @@ servicios no devuelven un cuerpo con las entidades modificadas.
     menús, elementos y asociaciones exportados. La respuesta para
     `format=csv` también incluye asociaciones menú-elemento con sus fechas.
 
+#### Filtros de exportación de navegación
+
+`startDate`, `endDate` y `user_id` son opcionales y se pueden combinar.
+Se aplican independientemente a `menus`, `menuItems`,
+`menuItemAssociations` y `roleMenus`: las fechas filtran `created_at` y
+`user_id` filtra el UUID de `created_by`. Por tanto, una asociación puede
+aparecer sin su menú o elemento relacionado. Sin filtros se conserva la
+exportación completa. Los formatos `json` (predeterminado) y `csv` conservan
+su estructura actual.
+
+Las fechas son UTC: `startDate` es inclusivo; `endDate` incluye el día
+completo si se envía como `YYYY-MM-DD` y es exclusivo si se envía como
+instante ISO 8601 terminado en `Z`. Las fechas inválidas, los rangos invertidos
+y los UUID inválidos producen HTTP 400. La ruta requiere autenticación y
+permiso de lectura de navegación.
+
+Ejemplos:
+
+- Sin filtros: `GET https://login-permissions.vercel.app/api/v1/navigation/export`
+- Inicio: `GET https://login-permissions.vercel.app/api/v1/navigation/export?startDate=2026-12-01`
+- Fin: `GET https://login-permissions.vercel.app/api/v1/navigation/export?endDate=2026-12-31`
+- Usuario: `GET https://login-permissions.vercel.app/api/v1/navigation/export?user_id=123e4567-e89b-42d3-a456-426614174000`
+- Combinados y CSV: `GET https://login-permissions.vercel.app/api/v1/navigation/export?format=csv&startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000`
+
 ### 6. Auditoría
 
 25. `GET /audit/rbac`: `items[].createdAt`.

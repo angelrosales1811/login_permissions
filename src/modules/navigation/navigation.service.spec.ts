@@ -21,15 +21,22 @@ describe('NavigationService RoleMenus', () => {
   const menuItemRepository = {
     find: jest.fn(),
     findOne: jest.fn(),
+    createQueryBuilder: jest.fn(),
     create: jest.fn<MenuItemEntity, [Partial<MenuItemEntity>]>(),
     save: jest.fn<Promise<MenuItemEntity>, [MenuItemEntity]>(),
   };
-  const menuMenuItemRepository = { find: jest.fn(), findOne: jest.fn(), save: jest.fn() };
-  const menuRepository = { find: jest.fn(), findOne: jest.fn() };
+  const menuMenuItemRepository = {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    save: jest.fn(),
+    createQueryBuilder: jest.fn(),
+  };
+  const menuRepository = { find: jest.fn(), findOne: jest.fn(), createQueryBuilder: jest.fn() };
   const roleRepository = { find: jest.fn(), findOne: jest.fn() };
   const moduleRepository = { findOne: jest.fn() };
   const roleMenuRepository = {
     find: jest.fn<Promise<Partial<RoleMenu>[]>, [{ where: Record<string, unknown> }]>(),
+    createQueryBuilder: jest.fn(),
   };
   const userRoleRepository = { find: jest.fn() };
   const applicationRepository = { findOne: jest.fn() };
@@ -598,20 +605,86 @@ describe('NavigationService RoleMenus', () => {
   });
 
   it('exports the new associations while retaining the legacy menuItems collection', async () => {
-    menuRepository.find.mockResolvedValue([
-      { id: 'menu-id', internalName: 'main', externalName: 'Menú principal' },
-    ]);
-    menuItemRepository.find.mockResolvedValue([
-      { id: 'legacy-item', internalName: 'home', externalName: 'Inicio' },
-    ]);
-    menuMenuItemRepository.find.mockResolvedValue([{ id: 'association' }]);
-    roleMenuRepository.find.mockResolvedValue([]);
+    const builders = setupExportQueries();
 
-    await expect(service.exportNavigation('json')).resolves.toMatchObject({
+    await expect(service.exportNavigation({})).resolves.toMatchObject({
       menus: [{ id: 'menu-id', internal_name: 'main', external_name: 'Menú principal' }],
       menuItems: [{ id: 'legacy-item', internal_name: 'home', external_name: 'Inicio' }],
       menuItemAssociations: [{ id: 'association' }],
       roleMenus: [],
     });
+    for (const builder of builders) {
+      expect(builder.andWhere).not.toHaveBeenCalled();
+    }
+    expect(builders[0].orderBy).toHaveBeenCalledWith('menu.displayOrder', 'ASC');
+    expect(builders[2].orderBy).toHaveBeenCalledWith('association.menuId', 'ASC');
+    expect(builders[2].addOrderBy).toHaveBeenCalledWith('association.displayOrder', 'ASC');
   });
+
+  it('applies all creation filters independently to each exported collection', async () => {
+    const builders = setupExportQueries();
+    const userId = '123e4567-e89b-42d3-a456-426614174000';
+    const result = await service.exportNavigation({
+      format: 'csv',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      user_id: userId,
+    });
+
+    expect(result).toMatchObject({
+      format: 'csv',
+      rows: 0,
+      data: [],
+      menuItemAssociations: [{ id: 'association' }],
+    });
+    ['menu', 'item', 'association', 'roleMenu'].forEach((alias, index) => {
+      expect(builders[index].andWhere).toHaveBeenCalledWith(`${alias}.created_at >= :startDate`, {
+        startDate: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      expect(builders[index].andWhere).toHaveBeenCalledWith(`${alias}.created_at < :endExclusive`, {
+        endExclusive: new Date('2026-12-02T00:00:00.000Z'),
+      });
+      expect(builders[index].andWhere).toHaveBeenCalledWith(`${alias}.created_by = :filterUserId`, {
+        filterUserId: userId,
+      });
+    });
+  });
+
+  it('accepts individual filters and rejects reversed ranges before querying', async () => {
+    const builders = setupExportQueries();
+    await service.exportNavigation({ endDate: '2026-12-18T06:00:00.000Z' });
+    for (const builder of builders) {
+      expect(builder.andWhere).toHaveBeenCalledTimes(1);
+      expect(builder.andWhere).toHaveBeenCalledWith(expect.stringContaining('< :endExclusive'), {
+        endExclusive: new Date('2026-12-18T06:00:00.000Z'),
+      });
+    }
+    jest.clearAllMocks();
+    await expect(
+      service.exportNavigation({ startDate: '2026-12-02', endDate: '2026-12-01' })
+    ).rejects.toThrow('startDate');
+    for (const builder of builders) {
+      expect(builder.getMany).not.toHaveBeenCalled();
+    }
+  });
+
+  function setupExportQueries() {
+    const builder = (rows: object[]) => ({
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getMany: jest.fn().mockResolvedValue(rows),
+    });
+    const builders = [
+      builder([{ id: 'menu-id', internalName: 'main', externalName: 'Menú principal' }]),
+      builder([{ id: 'legacy-item', internalName: 'home', externalName: 'Inicio' }]),
+      builder([{ id: 'association' }]),
+      builder([]),
+    ];
+    menuRepository.createQueryBuilder.mockReturnValue(builders[0]);
+    menuItemRepository.createQueryBuilder.mockReturnValue(builders[1]);
+    menuMenuItemRepository.createQueryBuilder.mockReturnValue(builders[2]);
+    roleMenuRepository.createQueryBuilder.mockReturnValue(builders[3]);
+    return builders;
+  }
 });

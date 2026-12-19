@@ -11,7 +11,10 @@ import { NavigationService } from './navigation.service';
 
 describe('Navigation history date filters over HTTP', () => {
   let app: INestApplication<App>;
-  const service = { getNavigationHistory: jest.fn().mockResolvedValue({ items: [] }) };
+  const service = {
+    getNavigationHistory: jest.fn().mockResolvedValue({ items: [] }),
+    exportNavigation: jest.fn().mockResolvedValue({}),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -66,6 +69,43 @@ describe('Navigation history date filters over HTTP', () => {
 
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
     expect(document.paths['/navigation/history'].get?.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'startDate', required: false }),
+        expect.objectContaining({ name: 'endDate', required: false }),
+        expect.objectContaining({ name: 'user_id', required: false }),
+      ])
+    );
+  });
+
+  it('accepts optional export filters and documents and validates them', async () => {
+    await request(app.getHttpServer()).get('/navigation/export').expect(200);
+    expect(service.exportNavigation).toHaveBeenLastCalledWith(
+      expect.objectContaining({ format: 'json' })
+    );
+    await request(app.getHttpServer()).get('/navigation/export?startDate=2026-12-01').expect(200);
+    await request(app.getHttpServer()).get('/navigation/export?endDate=2026-12-31').expect(200);
+    await request(app.getHttpServer())
+      .get('/navigation/export?user_id=123e4567-e89b-42d3-a456-426614174000')
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(
+        '/navigation/export?format=csv&startDate=2026-12-01&endDate=2026-12-31&user_id=123e4567-e89b-42d3-a456-426614174000'
+      )
+      .expect(200);
+    expect(service.exportNavigation).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        format: 'csv',
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+        user_id: '123e4567-e89b-42d3-a456-426614174000',
+      })
+    );
+    await request(app.getHttpServer()).get('/navigation/export?endDate=2026-02-29').expect(400);
+    await request(app.getHttpServer()).get('/navigation/export?user_id=invalid').expect(400);
+    await request(app.getHttpServer()).get('/navigation/export?format=xml').expect(400);
+
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    expect(document.paths['/navigation/export'].get?.parameters).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'startDate', required: false }),
         expect.objectContaining({ name: 'endDate', required: false }),
