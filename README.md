@@ -60,6 +60,12 @@ inclusive UTC calendar days in `YYYY-MM-DD` format, independently or together.
 For example, `?startDate=2026-12-01&endDate=2026-12-31` includes all times on
 both dates. Invalid dates and reversed ranges return HTTP 400.
 
+All four session routes also accept optional `application_id` and `user_id`
+UUID filters, independently or together with the date filters. Filters are
+combined with AND; invalid UUIDs return HTTP 400. `/sessions/me` always
+restricts results to the authenticated user, so a different `user_id` returns
+an empty list.
+
 The same optional UTC day filters are supported on:
 
 - `GET /api/v1/sessions/active`, `/sessions/me`: filter `login_at`; each

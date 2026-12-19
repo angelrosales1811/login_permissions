@@ -21,6 +21,9 @@ import { SessionsController } from './sessions.controller';
 import { SessionsService } from './sessions.service';
 
 describe('Session date filters', () => {
+  const currentUserId = '28777567-a66f-491f-ab91-2ae018abbc18';
+  const otherUserId = '1cc160a3-f51d-4823-87be-17e76224622f';
+  const applicationId = '917aa417-9342-4164-acd1-84fa64928bc2';
   let app: INestApplication<App>;
   let dataSource: DataSource;
   let query: SelectQueryBuilder<UserSession>;
@@ -51,7 +54,9 @@ describe('Session date filters', () => {
       .overrideGuard(JwtAuthGuard)
       .useValue({
         canActivate: (context: ExecutionContext) => {
-          context.switchToHttp().getRequest<{ user: { id: string } }>().user = { id: 'my-user' };
+          context.switchToHttp().getRequest<{ user: { id: string } }>().user = {
+            id: currentUserId,
+          };
           return true;
         },
       })
@@ -75,14 +80,24 @@ describe('Session date filters', () => {
     expect(query.getSql()).not.toContain(' WHERE ');
   });
 
-  it('documents both optional date parameters on the three session routes', () => {
+  it('documents all optional filters on the four session routes', () => {
     const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
-    for (const path of ['/sessions/active', '/sessions/stats', '/sessions/me']) {
+    for (const path of ['/sessions', '/sessions/active', '/sessions/stats', '/sessions/me']) {
       const parameters = document.paths[path].get?.parameters ?? [];
       expect(parameters).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: 'startDate', required: false }),
           expect.objectContaining({ name: 'endDate', required: false }),
+          expect.objectContaining({
+            name: 'application_id',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+          }),
+          expect.objectContaining({
+            name: 'user_id',
+            required: false,
+            schema: { type: 'string', format: 'uuid' },
+          }),
         ])
       );
     }
@@ -181,7 +196,7 @@ describe('Session date filters', () => {
 
   it.each([
     ['active', 'active', true],
-    ['me', 'userId', 'my-user'],
+    ['me', 'userId', currentUserId],
   ])('filters %s sessions without losing their scope', async (route, key, value) => {
     await request(app.getHttpServer())
       .get(`/sessions/${route}?startDate=2026-12-01&endDate=2026-12-01`)
@@ -209,6 +224,85 @@ describe('Session date filters', () => {
       },
     });
   });
+
+  it.each(['', '/active', '/me'])(
+    'combines both identifiers and date filters for the %s listing',
+    async (path) => {
+      await request(app.getHttpServer())
+        .get(`/sessions${path}`)
+        .query({
+          application_id: applicationId,
+          user_id: otherUserId,
+          startDate: '2026-12-01',
+          endDate: '2026-12-01',
+        })
+        .expect(200);
+      expect(query.getSql()).toContain('"session"."application_id" =');
+      expect(query.getSql()).toContain('"session"."user_id" =');
+      expect(Object.values(query.getParameters())).toEqual(
+        expect.arrayContaining([
+          applicationId,
+          otherUserId,
+          new Date('2026-12-01T00:00:00.000Z'),
+          new Date('2026-12-02T00:00:00.000Z'),
+        ])
+      );
+      if (path === '/active') {
+        expect(query.getParameters()).toMatchObject({ active: true });
+      }
+      if (path === '/me') {
+        expect(query.getParameters()).toMatchObject({ userId: currentUserId });
+        expect(query.getSql().match(/"session"\."user_id" =/g)).toHaveLength(2);
+      }
+    }
+  );
+
+  it.each(['application_id', 'user_id'] as const)(
+    'supports %s as the only identifier filter',
+    async (key) => {
+      const value = key === 'application_id' ? applicationId : otherUserId;
+      await request(app.getHttpServer())
+        .get('/sessions')
+        .query({ [key]: value })
+        .expect(200);
+      expect(query.getSql()).toContain(`"session"."${key}" =`);
+      expect(Object.values(query.getParameters())).toEqual([value]);
+    }
+  );
+
+  it('combines identifier and date filters in both statistics counts', async () => {
+    count.mockReset().mockResolvedValueOnce(3).mockResolvedValueOnce(2);
+    const response = await request(app.getHttpServer())
+      .get('/sessions/stats')
+      .query({
+        application_id: applicationId,
+        user_id: otherUserId,
+        startDate: '2026-12-01',
+      })
+      .expect(200);
+    const where = {
+      application_id: applicationId,
+      user_id: otherUserId,
+      login_at: MoreThanOrEqual(new Date('2026-12-01T00:00:00.000Z')),
+    };
+    expect(count).toHaveBeenNthCalledWith(1, { where });
+    expect(count).toHaveBeenNthCalledWith(2, { where: { ...where, active: true } });
+    expect(response.body).toEqual({ total: 3, active: 2, inactive: 1 });
+  });
+
+  it.each(['', '/active', '/me', '/stats'])(
+    'rejects invalid identifier filters on %s',
+    async (path) => {
+      for (const filter of ['application_id', 'user_id']) {
+        for (const value of ['invalid', '']) {
+          await request(app.getHttpServer())
+            .get(`/sessions${path}`)
+            .query({ [filter]: value })
+            .expect(400);
+        }
+      }
+    }
+  );
 
   it.each([
     'startDate=2026-02-29',

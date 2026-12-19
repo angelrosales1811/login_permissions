@@ -33,7 +33,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Listar sesiones',
     description:
-      'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Filtra por fechas o instantes UTC. Los datos no disponibles se devuelven como null.',
+      'Obtiene el historial de sesiones con IP, agente de usuario y correo del perfil. Filtra por fechas o instantes UTC, aplicación y usuario. Los datos no disponibles se devuelven como null.',
   })
   @ApiResponse({
     status: 200,
@@ -41,7 +41,7 @@ export class SessionsController {
     type: SessionWithEmailResponseDto,
     isArray: true,
   })
-  @ApiResponse({ status: 400, description: 'Fechas inválidas o rango invertido' })
+  @ApiResponse({ status: 400, description: 'Filtros inválidos o rango de fechas invertido' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   findAll(@Query() filters: SessionQueryDto) {
     return this.sessionsService.findAll(filters);
@@ -51,7 +51,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Listar sesiones activas',
     description:
-      'Obtiene sesiones actualmente activas con user_email; filtra login_at por fechas o instantes UTC.',
+      'Obtiene sesiones actualmente activas con user_email; filtra por fechas o instantes UTC, aplicación y usuario.',
   })
   @ApiResponse({
     status: 200,
@@ -59,6 +59,7 @@ export class SessionsController {
     type: SessionWithEmailResponseDto,
     isArray: true,
   })
+  @ApiResponse({ status: 400, description: 'Filtros inválidos o rango de fechas invertido' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   findActive(@Query() filters: SessionQueryDto) {
     return this.sessionsService.findActive(filters);
@@ -68,9 +69,10 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Consultar estadísticas de sesiones',
     description:
-      'Totales por login_at, filtrados por fechas o instantes UTC; active refleja el estado actual.',
+      'Totales filtrados por fechas o instantes UTC, aplicación y usuario; active refleja el estado actual.',
   })
   @ApiResponse({ status: 200, description: 'Estadísticas de sesiones obtenidas correctamente' })
+  @ApiResponse({ status: 400, description: 'Filtros inválidos o rango de fechas invertido' })
   @Permissions('app_aim', 'resource_iam_user_sessions', '444')
   getStats(@Query() filters: SessionQueryDto) {
     return this.sessionsService.getStats(filters);
@@ -80,7 +82,7 @@ export class SessionsController {
   @ApiOperation({
     summary: 'Consultar mis sesiones',
     description:
-      'Obtiene sesiones propias con user_email y filtros de login_at por fechas o instantes UTC.',
+      'Obtiene sesiones propias con user_email y filtros por fechas o instantes UTC, aplicación y usuario. Un user_id diferente al autenticado no devuelve sesiones.',
   })
   @ApiResponse({
     status: 200,
@@ -88,6 +90,7 @@ export class SessionsController {
     type: SessionWithEmailResponseDto,
     isArray: true,
   })
+  @ApiResponse({ status: 400, description: 'Filtros inválidos o rango de fechas invertido' })
   findMySessions(@CurrentUser() user: AuthUser, @Query() filters: SessionQueryDto) {
     return this.sessionsService.findOwn(user.id, filters);
   }

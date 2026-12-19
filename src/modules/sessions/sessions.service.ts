@@ -8,6 +8,17 @@ import { SessionQueryDto } from './dto/session-query.dto';
 
 type SessionWithEmail = UserSession & { user_email: string | null };
 
+function getSessionIdFilters(filters: SessionQueryDto): FindOptionsWhere<UserSession> {
+  const where: FindOptionsWhere<UserSession> = {};
+  if (filters.application_id !== undefined) {
+    where.application_id = filters.application_id;
+  }
+  if (filters.user_id !== undefined) {
+    where.user_id = filters.user_id;
+  }
+  return where;
+}
+
 @Injectable()
 export class SessionsService {
   constructor(
@@ -34,6 +45,10 @@ export class SessionsService {
     }
     if (criteria?.userId) {
       query.andWhere('session.user_id = :userId', { userId: criteria.userId });
+    }
+    const idFilters = getSessionIdFilters(filters);
+    if (Object.keys(idFilters).length > 0) {
+      query.andWhere(idFilters);
     }
     applyDateRange(query, 'session.login_at', filters);
 
@@ -89,7 +104,7 @@ export class SessionsService {
     filters: SessionQueryDto = {}
   ): Promise<{ total: number; active: number; inactive: number }> {
     const { start, endExclusive } = getDateRange(filters);
-    const where: FindOptionsWhere<UserSession> = {};
+    const where = getSessionIdFilters(filters);
     if (start && endExclusive) {
       where.login_at = And(MoreThanOrEqual(start), LessThan(endExclusive));
     } else if (start) {
