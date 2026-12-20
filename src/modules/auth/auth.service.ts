@@ -593,21 +593,104 @@ export class AuthService {
     };
   }
 
+  /**
+   * =====================================================
+   * GOOGLE OAUTH
+   * =====================================================
+   *
+   * Genera la URL de autenticación Google mediante Supabase.
+   *
+   * Admite múltiples callbacks autorizados para
+   * diferentes aplicaciones frontend.
+   *
+   * Mantiene compatibilidad con:
+   *
+   * - FRONTEND_CALLBACK_URL
+   * - FRONTEND_LOCAL_CALLBACK_URL
+   *
+   * Incorpora:
+   *
+   * - GOOGLE_ALLOWED_REDIRECT_URLS
+   *
+   * Seguridad:
+   *
+   * - Lista blanca explícita.
+   * - Comparación exacta.
+   * - Sin comodines.
+   * - Sin redirecciones arbitrarias.
+   */
   getGoogleAuthUrl(redirectTo?: string) {
     const supabaseUrl = this.configService.getOrThrow<string>('SUPABASE_URL');
+
     const provider = this.configService.get<string>('GOOGLE_PROVIDER') ?? 'google';
 
-    const productionCallback = this.configService.getOrThrow<string>('FRONTEND_CALLBACK_URL');
+    // =====================================================
+    // CALLBACKS EXISTENTES
+    // =====================================================
 
-    const localCallback = this.configService.getOrThrow<string>('FRONTEND_LOCAL_CALLBACK_URL');
+    const productionCallback = this.configService.get<string>('FRONTEND_CALLBACK_URL');
 
-    const allowedCallbacks = new Set([productionCallback, localCallback]);
+    const localCallback = this.configService.get<string>('FRONTEND_LOCAL_CALLBACK_URL');
+
+    // =====================================================
+    // CALLBACKS MULTIAPLICACION
+    // =====================================================
+
+    const additionalCallbacks =
+      this.configService.get<string>('GOOGLE_ALLOWED_REDIRECT_URLS') ?? '';
+
+    const configuredCallbacks = additionalCallbacks
+      .split(',')
+      .map((url) => url.trim())
+      .filter(Boolean);
+
+    // =====================================================
+    // LISTA BLANCA
+    // =====================================================
+
+    const allowedCallbacks = new Set<string>(
+      [productionCallback, localCallback, ...configuredCallbacks].filter(
+        (url): url is string => typeof url === 'string' && url.trim().length > 0
+      )
+    );
+
+    // =====================================================
+    // CALLBACK SOLICITADO
+    // =====================================================
 
     const selectedCallback = redirectTo || productionCallback;
+
+    if (!selectedCallback) {
+      throw new BadRequestException('OAuth redirect URL requerida');
+    }
+
+    // =====================================================
+    // VALIDACION URL
+    // =====================================================
+
+    let parsedCallback: URL;
+
+    try {
+      parsedCallback = new URL(selectedCallback);
+    } catch {
+      throw new BadRequestException('OAuth redirect URL inválida');
+    }
+
+    if (!['http:', 'https:'].includes(parsedCallback.protocol)) {
+      throw new BadRequestException('Protocolo OAuth no permitido');
+    }
+
+    // =====================================================
+    // VALIDACION CONTRA LISTA BLANCA
+    // =====================================================
 
     if (!allowedCallbacks.has(selectedCallback)) {
       throw new BadRequestException('OAuth redirect URL no autorizada');
     }
+
+    // =====================================================
+    // GENERAR URL SUPABASE
+    // =====================================================
 
     const url = new URL('/auth/v1/authorize', supabaseUrl);
 
