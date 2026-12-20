@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 
 import {
@@ -59,8 +69,8 @@ export class AuthController {
     description: 'URL OAuth generada correctamente',
     type: OAuthUrlResponseDto,
   })
-  getGoogleAuthUrl() {
-    return this.authService.getGoogleAuthUrl();
+  getGoogleAuthUrl(@Query('redirectTo') redirectTo?: string) {
+    return this.authService.getGoogleAuthUrl(redirectTo);
   }
 
   @Post('google/callback')

@@ -593,23 +593,30 @@ export class AuthService {
     };
   }
 
-  getGoogleAuthUrl() {
+  getGoogleAuthUrl(redirectTo?: string) {
     const supabaseUrl = this.configService.getOrThrow<string>('SUPABASE_URL');
-
     const provider = this.configService.get<string>('GOOGLE_PROVIDER') ?? 'google';
 
-    const redirectTo = this.configService.getOrThrow<string>('FRONTEND_CALLBACK_URL');
+    const productionCallback = this.configService.getOrThrow<string>('FRONTEND_CALLBACK_URL');
 
-    const authUrl =
-      `${supabaseUrl}/auth/v1/authorize` +
-      `?provider=${provider}` +
-      `&redirect_to=${encodeURIComponent(redirectTo)}`;
+    const localCallback = this.configService.getOrThrow<string>('FRONTEND_LOCAL_CALLBACK_URL');
 
-    // FASE 10:
-    // Registrar evento OAUTH_START
-    // cuando exista esquema de auditoría OAuth.
+    const allowedCallbacks = new Set([productionCallback, localCallback]);
+
+    const selectedCallback = redirectTo || productionCallback;
+
+    if (!allowedCallbacks.has(selectedCallback)) {
+      throw new BadRequestException('OAuth redirect URL no autorizada');
+    }
+
+    const url = new URL('/auth/v1/authorize', supabaseUrl);
+
+    url.searchParams.set('provider', provider);
+
+    url.searchParams.set('redirect_to', selectedCallback);
+
     return {
-      authUrl,
+      authUrl: url.toString(),
     };
   }
 
