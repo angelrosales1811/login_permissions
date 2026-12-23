@@ -3,6 +3,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiQuery,
   ApiResponse,
@@ -12,6 +13,12 @@ import {
 import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
+import {
+  DiagnosticIssuesQueryDto,
+  DiagnosticIssuesResponseDto,
+  DiagnosticSummaryQueryDto,
+  DiagnosticSummaryResponseDto,
+} from './dto/monitoring-diagnostic.dto';
 import {
   MonitoringActiveUsersQueryDto,
   MonitoringPageQueryDto,
@@ -31,6 +38,7 @@ import {
   MonitoringUsersResponseDto,
 } from './dto/monitoring-response.dto';
 import { MonitoringCatalogsService } from './services/monitoring-catalogs.service';
+import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
 
@@ -45,8 +53,39 @@ export class MonitoringController {
   constructor(
     private readonly overviewService: MonitoringOverviewService,
     private readonly usersService: MonitoringUsersService,
-    private readonly catalogsService: MonitoringCatalogsService
+    private readonly catalogsService: MonitoringCatalogsService,
+    private readonly diagnosticService: MonitoringDiagnosticService
   ) {}
+
+  @Get('diagnostics/summary')
+  @ApiOperation({
+    summary: 'Consultar el resumen del diagnóstico actual',
+    description:
+      'Evalúa las reglas de cobertura RBAC al momento de la consulta. healthy cuenta reglas sin hallazgos, no entidades sanas. Cada solicitud genera una evaluación independiente; no existe historial de incidencias.',
+  })
+  @ApiBadRequestResponse({ description: 'Filtros o paginación inválidos.' })
+  @ApiNotFoundResponse({ description: 'La aplicación indicada no existe.' })
+  @ApiResponse({ status: 200, type: DiagnosticSummaryResponseDto })
+  getDiagnosticSummary(
+    @Query() query: DiagnosticSummaryQueryDto
+  ): Promise<DiagnosticSummaryResponseDto> {
+    return this.diagnosticService.getSummary(query);
+  }
+
+  @Get('diagnostics/issues')
+  @ApiOperation({
+    summary: 'Consultar hallazgos del diagnóstico actual',
+    description:
+      'Devuelve hallazgos de cobertura RBAC paginados. OPEN significa detectado en esta evaluación y no representa un estado persistido. El filtro aplication excluye los hallazgos sin aplicación identificable.',
+  })
+  @ApiBadRequestResponse({ description: 'Filtros o paginación inválidos.' })
+  @ApiNotFoundResponse({ description: 'La aplicación indicada no existe.' })
+  @ApiResponse({ status: 200, type: DiagnosticIssuesResponseDto })
+  getDiagnosticIssues(
+    @Query() query: DiagnosticIssuesQueryDto
+  ): Promise<DiagnosticIssuesResponseDto> {
+    return this.diagnosticService.getIssues(query);
+  }
 
   @Get('dashboard')
   @ApiOperation({

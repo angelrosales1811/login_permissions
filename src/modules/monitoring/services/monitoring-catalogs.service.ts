@@ -66,10 +66,10 @@ interface RecentCatalogRaw {
   active: boolean;
 }
 
-const ORPHANS_CTE = `
+export const ORPHAN_ROWS_CTE = `
   WITH orphan_rows AS (
     SELECT 'rolesWithoutPermissions'::text AS type, role.id::text AS entity_id,
-      role.internal_name::text AS entity_name
+      role.internal_name::text AS entity_name, role.application_id
     FROM public.roles role
     WHERE role.active IS TRUE
       AND NOT EXISTS (
@@ -91,7 +91,7 @@ const ORPHANS_CTE = `
 
     UNION ALL
 
-    SELECT 'modulesWithoutResources', module.id::text, module.internal_name::text
+    SELECT 'modulesWithoutResources', module.id::text, module.internal_name::text, module.application_id
     FROM public.modules module
     WHERE module.active IS TRUE
       AND NOT EXISTS (
@@ -110,7 +110,7 @@ const ORPHANS_CTE = `
 
     UNION ALL
 
-    SELECT 'menusWithoutItems', menu.id::text, menu.internal_name::text
+    SELECT 'menusWithoutItems', menu.id::text, menu.internal_name::text, menu.application_id
     FROM public.menus menu
     WHERE menu.active IS TRUE
       AND NOT EXISTS (
@@ -127,7 +127,7 @@ const ORPHANS_CTE = `
 
     UNION ALL
 
-    SELECT 'menusWithoutRoles', menu.id::text, menu.internal_name::text
+    SELECT 'menusWithoutRoles', menu.id::text, menu.internal_name::text, menu.application_id
     FROM public.menus menu
     WHERE menu.active IS TRUE
       AND NOT EXISTS (
@@ -146,7 +146,7 @@ const ORPHANS_CTE = `
 
     UNION ALL
 
-    SELECT 'resourcesWithoutPermissions', resource.id::text, resource.internal_name::text
+    SELECT 'resourcesWithoutPermissions', resource.id::text, resource.internal_name::text, resource.application_id
     FROM public.resources resource
     WHERE resource.active IS TRUE
       AND NOT EXISTS (
@@ -168,7 +168,7 @@ const ORPHANS_CTE = `
 
     UNION ALL
 
-    SELECT 'usersWithoutRoles', profile.id::text, NULL::text
+    SELECT 'usersWithoutRoles', profile.id::text, NULL::text, NULL::uuid
     FROM public.user_profiles profile
     WHERE profile.active IS TRUE
       AND NOT EXISTS (
@@ -180,7 +180,9 @@ const ORPHANS_CTE = `
         WHERE user_role.user_id = profile.id
           AND user_role.active IS TRUE
       )
-  ),
+  )`;
+
+const ORPHANS_CTE = `${ORPHAN_ROWS_CTE},
   summary AS (
     SELECT type, COUNT(*)::int AS total
     FROM orphan_rows

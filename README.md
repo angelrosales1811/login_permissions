@@ -127,6 +127,54 @@ existing `days` response field remains for compatibility and does not
 describe an explicit range. Aggregate results have no single `user_id` and
 therefore do not include `user_email`. `/monitoring/dashboard` is unchanged.
 
+## Diagnóstico de monitoreo
+
+`GET /api/v1/monitoring/diagnostics/summary` y
+`GET /api/v1/monitoring/diagnostics/issues` requieren JWT y el permiso `444`
+de `app_aim/resource_monitoring`. Reutilizan las seis reglas de
+`/monitoring/catalogs/orphans`: roles sin permisos, módulos sin recursos,
+menús sin elementos o roles y recursos sin permisos son `WARNING`; usuarios
+sin roles son `INFO`. Estas condiciones no son necesariamente errores y no
+se consideran automáticamente críticas.
+
+Ambos aceptan `aplication` (nombre intencional del parámetro; UUID opcional),
+`category` (`RBAC`, `NAVIGATION`, `COVERAGE`), `severity` (`CRITICAL`,
+`WARNING`, `INFO`) y `entityType` (`ROLE`, `MODULE`, `MENU`, `RESOURCE`,
+`USER`). Al filtrar por aplicación se excluyen usuarios sin roles porque no
+tienen una aplicación identificable. Sin filtro su `applicationId` es `null`.
+Un UUID válido de una aplicación inexistente devuelve `404`; se permite
+consultar aplicaciones inactivas con la semántica actual de huérfanos.
+La respuesta mantiene la semántica de relaciones activas de `catalogs/orphans`;
+no incorpora eventos de seguridad ni verifica todas las posibles anomalías.
+
+`issues` admite `page` (1–1 000 000) y `limit` (1–100, default 25);
+`summary` admite `topPage` (1–1 000 000) y `topLimit` (1–100, default 10).
+Los filtros aplican tanto a los totales como a los hallazgos. `healthy` cuenta
+reglas evaluadas sin hallazgos y `evaluatedChecks` indica el denominador;
+con filtro de aplicación no se evalúa la regla global de usuarios sin roles.
+Una categoría sin reglas evaluadas no aparece en `categories`.
+
+Cada solicitud evalúa los datos actuales independientemente: `lastEvaluation`
+y `observedAt` son la hora de observación en formato de Ciudad de México, no la
+fecha de origen del problema. `OPEN` significa detectado en esa evaluación,
+sin reconocimiento, cierre ni historial persistido. El ID combina el código
+estable de la regla con el ID de la entidad. Los resultados se ordenan por
+severidad, tipo de regla e ID de entidad; no se exponen nombres ni correos.
+Cambios entre solicitudes pueden modificar la paginación y los totales.
+
+```text
+GET /api/v1/monitoring/diagnostics/summary?aplication=123e4567-e89b-42d3-a456-426614174000&topPage=1&topLimit=10
+GET /api/v1/monitoring/diagnostics/issues?severity=WARNING&category=RBAC&page=1&limit=25
+```
+
+Los servicios de diagnóstico solo consultan datos y no reconstruyen cachés ni
+snapshots; el interceptor de auditoría existente puede registrar los accesos
+HTTP. Los planes se deben medir con datos y carga representativos antes de
+despliegue. La prueba SQL aislada
+`monitoring-diagnostic.sql.integration.spec.ts` utiliza PGlite si se define
+`DIAGNOSTICS_PGLITE_MODULE` con la ruta absoluta del paquete y se ejecuta Jest
+con `node --experimental-vm-modules`; de lo contrario se omite.
+
 ## Catalog relations, related users, and diagrams
 
 Catalog detail endpoints expose batched relationship queries:

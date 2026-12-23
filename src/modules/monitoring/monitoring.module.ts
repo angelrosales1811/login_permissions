@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SessionsModule } from '../sessions/sessions.module';
 import { MonitoringController } from './monitoring.controller';
 import { MonitoringCatalogsService } from './services/monitoring-catalogs.service';
+import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
 
@@ -15,6 +16,7 @@ import { MonitoringUsersService } from './services/monitoring-users.service';
     MonitoringOverviewService,
     MonitoringUsersService,
     MonitoringCatalogsService,
+    MonitoringDiagnosticService,
     JwtAuthGuard,
     PermissionsGuard,
   ],

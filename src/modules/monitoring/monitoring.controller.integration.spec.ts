@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { MonitoringController } from './monitoring.controller';
 import { MonitoringCatalogsService } from './services/monitoring-catalogs.service';
+import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
 
@@ -25,7 +26,13 @@ describe('MonitoringController HTTP integration', () => {
     getTopUsedApplications: jest.fn(),
     getRecent: jest.fn(),
   };
+  const diagnosticService = {
+    getSummary: jest.fn(),
+    getIssues: jest.fn(),
+  };
   const routeCases = [
+    { path: '/monitoring/diagnostics/summary', handler: diagnosticService.getSummary },
+    { path: '/monitoring/diagnostics/issues', handler: diagnosticService.getIssues },
     { path: '/monitoring/dashboard', handler: overviewService.getDashboard },
     { path: '/monitoring/users/active?days=14', handler: usersService.getActiveUsers },
     { path: '/monitoring/users/top?days=14&page=2&limit=5', handler: usersService.getTopUsers },
@@ -53,6 +60,7 @@ describe('MonitoringController HTTP integration', () => {
         { provide: MonitoringOverviewService, useValue: overviewService },
         { provide: MonitoringUsersService, useValue: usersService },
         { provide: MonitoringCatalogsService, useValue: catalogsService },
+        { provide: MonitoringDiagnosticService, useValue: diagnosticService },
       ],
     });
     const moduleRef: TestingModule = await builder
@@ -85,6 +93,8 @@ describe('MonitoringController HTTP integration', () => {
     catalogsService.getTopUsed.mockResolvedValue({ items: [] });
     catalogsService.getTopUsedApplications.mockResolvedValue({ items: [] });
     catalogsService.getRecent.mockResolvedValue({ items: [] });
+    diagnosticService.getSummary.mockResolvedValue({ topIssues: [] });
+    diagnosticService.getIssues.mockResolvedValue({ items: [] });
   });
 
   afterAll(async () => {
@@ -105,6 +115,57 @@ describe('MonitoringController HTTP integration', () => {
     await request(app.getHttpServer())
       .get('/api/v1/monitoring/catalogs/recent?unexpected=true')
       .expect(400);
+  });
+
+  it('validates diagnostic filters and pagination on both routes', async () => {
+    const application = '123e4567-e89b-42d3-a456-426614174000';
+    for (const endpoint of ['summary', 'issues']) {
+      await request(app.getHttpServer())
+        .get(
+          `/api/v1/monitoring/diagnostics/${endpoint}?aplication=${application}&category=RBAC&severity=WARNING&entityType=ROLE`
+        )
+        .expect(200);
+      await request(app.getHttpServer())
+        .get(`/api/v1/monitoring/diagnostics/${endpoint}?aplication=invalid`)
+        .expect(400);
+      await request(app.getHttpServer())
+        .get(`/api/v1/monitoring/diagnostics/${endpoint}?severity=HEALTHY`)
+        .expect(400);
+      await request(app.getHttpServer())
+        .get(`/api/v1/monitoring/diagnostics/${endpoint}?unexpected=true`)
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/diagnostics/issues?page=0')
+      .expect(400);
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/diagnostics/summary?topLimit=101')
+      .expect(400);
+    expect(diagnosticService.getSummary).toHaveBeenCalledWith(
+      expect.objectContaining({ aplication: application, category: 'RBAC', topLimit: 10 })
+    );
+    expect(diagnosticService.getIssues).toHaveBeenCalledWith(
+      expect.objectContaining({ aplication: application, severity: 'WARNING', limit: 25 })
+    );
+  });
+
+  it('documents the diagnostic filters and response contracts', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    for (const endpoint of ['summary', 'issues']) {
+      const operation = document.paths[`/api/v1/monitoring/diagnostics/${endpoint}`].get;
+      expect(operation?.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'aplication', required: false }),
+          expect.objectContaining({ name: 'severity', required: false }),
+          expect.objectContaining({ name: 'entityType', required: false }),
+        ])
+      );
+      expect(operation?.responses).toHaveProperty('200');
+      expect(operation?.responses).toHaveProperty('400');
+      expect(operation?.responses).toHaveProperty('401');
+      expect(operation?.responses).toHaveProperty('403');
+      expect(operation?.responses).toHaveProperty('404');
+    }
   });
 
   it('accepts a user filter only on active users and validates its UUID', async () => {
