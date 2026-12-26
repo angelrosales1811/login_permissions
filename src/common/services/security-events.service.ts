@@ -10,7 +10,14 @@ export function normalizeClientIp(value?: string | null): string | null {
   if (ip.startsWith('::ffff:') && isIP(ip.slice(7)) === 4) return ip.slice(7);
   if (isIP(ip) === 4) return ip;
   if (isIP(ip) === 6 && !ip.includes('%')) {
-    return new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+    const normalized = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+    if (mapped) {
+      const upper = parseInt(mapped[1], 16);
+      const lower = parseInt(mapped[2], 16);
+      return [upper >> 8, upper & 255, lower >> 8, lower & 255].join('.');
+    }
+    return normalized;
   }
   return null;
 }

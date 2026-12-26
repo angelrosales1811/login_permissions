@@ -167,6 +167,7 @@ describe('Client IP propagation over HTTP', () => {
 
   it.each([
     ['::ffff:203.0.113.25', '203.0.113.25'],
+    ['::ffff:cb00:7119', '203.0.113.25'],
     ['2001:db8:0:0::1', '2001:db8::1'],
   ])('normalizes a valid forwarded IPv4 or IPv6 address', async (header, expected) => {
     await start('vercel');

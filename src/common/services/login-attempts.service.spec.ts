@@ -7,6 +7,47 @@ import { LoginAttemptsService } from './login-attempts.service';
 describe('LoginAttemptsService', () => {
   afterEach(() => jest.restoreAllMocks());
 
+  it.each([
+    ['::ffff:c000:201', '192.0.2.1'],
+    [null, null],
+  ])('persists normalized or unavailable IP %s', async (ip, expected) => {
+    const query = jest.fn<Promise<unknown[]>, [string, unknown[]?]>((sql) => {
+      if (sql.includes('FROM public.applications')) return Promise.resolve([{ id: 'app-id' }]);
+      if (sql.includes('clock_timestamp()')) {
+        return Promise.resolve([{ at: new Date('2026-01-01T00:00:00Z') }]);
+      }
+      return Promise.resolve([]);
+    });
+    const module = await Test.createTestingModule({
+      providers: [
+        LoginAttemptsService,
+        {
+          provide: DataSource,
+          useValue: {
+            transaction: (callback: (manager: { query: typeof query }) => unknown) =>
+              callback({ query }),
+          },
+        },
+        { provide: ConfigService, useValue: {} },
+      ],
+    }).compile();
+
+    try {
+      await module.get(LoginAttemptsService).record({
+        method: 'PASSWORD',
+        applicationCode: 'app',
+        ip,
+        success: true,
+      });
+      const insert = query.mock.calls.find(([sql]) =>
+        sql.includes('INSERT INTO security.login_attempts')
+      );
+      expect(insert?.[1]?.[2]).toBe(expected);
+    } finally {
+      await module.close();
+    }
+  });
+
   it.each(['secret', 'lock', 'detection'])(
     'preserves an individual attempt when %s fails',
     async (failure) => {
