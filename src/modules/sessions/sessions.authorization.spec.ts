@@ -2,6 +2,7 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { SessionsController } from './sessions.controller';
@@ -11,7 +12,8 @@ describe('Session authorization', () => {
   const guard = new PermissionsGuard(
     new Reflector(),
     new RequestContextService(),
-    audit as unknown as AuditLogService
+    audit as unknown as AuditLogService,
+    { observeRbacDenial: jest.fn().mockResolvedValue(undefined) } as unknown as SecurityEventsService
   );
 
   function context(

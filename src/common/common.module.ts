@@ -8,6 +8,8 @@ import { RequestContextMiddleware } from './middleware/request-context.middlewar
 import { AuditContextService } from './services/audit-context.service';
 import { AuditEntityService } from './services/audit-entity.service';
 import { AuditLogService } from './services/audit-log.service';
+import { SecurityEventsService } from './services/security-events.service';
+import { LoginAttemptsService } from './services/login-attempts.service';
 
 @Global()
 @Module({
@@ -18,7 +20,16 @@ import { AuditLogService } from './services/audit-log.service';
     AuditContextService,
     AuditEntityService,
     AuditLogService,
+    SecurityEventsService,
+    LoginAttemptsService,
   ],
-  exports: [RequestContextService, AuditContextService, AuditEntityService, AuditLogService],
+  exports: [
+    RequestContextService,
+    AuditContextService,
+    AuditEntityService,
+    AuditLogService,
+    SecurityEventsService,
+    LoginAttemptsService,
+  ],
 })
 export class CommonModule {}

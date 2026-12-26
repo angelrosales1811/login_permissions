@@ -5,6 +5,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { validateSync } from 'class-validator';
 import type { Request } from 'express';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { LoginAttemptsService } from '../../common/services/login-attempts.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { Application } from '../applications/entities/application.entity';
 import { NavigationService } from '../navigation/navigation.service';
 import { PermissionCache } from '../permissions/entities/permission-cache.entity';
@@ -38,6 +40,8 @@ describe('Session metadata on authentication', () => {
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn(),
   };
+  const attempts = { record: jest.fn().mockResolvedValue(undefined) };
+  const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const request = {
     ip: '192.0.2.10',
     socket: { remoteAddress: '192.0.2.20' },
@@ -96,12 +100,17 @@ describe('Session metadata on authentication', () => {
         controllers: [AuthController],
         providers: [
           AuthService,
+          { provide: LoginAttemptsService, useValue: attempts },
+          {
+            provide: SecurityEventsService,
+            useValue: { recordUnknown: jest.fn().mockResolvedValue(undefined) },
+          },
           { provide: JwtService, useValue: { signAsync: jest.fn().mockResolvedValue('token') } },
           { provide: ConfigService, useValue: { getOrThrow: jest.fn().mockReturnValue('test') } },
           { provide: RolesService, useValue: { getUserRoles: jest.fn().mockResolvedValue([]) } },
           {
             provide: AuditLogService,
-            useValue: { record: jest.fn().mockResolvedValue(undefined) },
+            useValue: audit,
           },
           { provide: PermissionCacheService, useValue: {} },
           { provide: NavigationService, useValue: {} },
@@ -160,6 +169,31 @@ describe('Session metadata on authentication', () => {
         expect(applicationRepository.findOne).toHaveBeenCalledWith({
           where: { code: applicationCode, active: true },
         });
+        expect(attempts.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            method: method === 'password' ? 'PASSWORD' : 'GOOGLE',
+            applicationCode,
+            authUserId: 'auth-id',
+            ip,
+            success: true,
+          })
+        );
+
+        audit.record.mockRejectedValueOnce(new Error('audit unavailable'));
+        applicationRepository.findOne.mockImplementation(
+          ({ where }: { where: { code: string } }) => {
+            if (where.code === 'IAM') throw new Error('audit-only lookup unavailable');
+            return Promise.resolve({ id: applicationId });
+          }
+        );
+        const successfulLogin =
+          method === 'password'
+            ? controller.login(
+                { email: profile.email, password: 'password', applicationCode },
+                client
+              )
+            : controller.googleCallback({ accessToken: 'oauth-token', applicationCode }, client);
+        await expect(successfulLogin).resolves.toBeDefined();
 
         jest.clearAllMocks();
         applicationRepository.findOne.mockResolvedValue(null);
@@ -173,12 +207,57 @@ describe('Session metadata on authentication', () => {
                 { accessToken: 'oauth-token', applicationCode: 'unknown' },
                 client
               );
+
         await expect(request).rejects.toThrow('La aplicación no existe o está inactiva');
         expect(sessionRepository.save).not.toHaveBeenCalled();
         expect(sessionRepository.update).not.toHaveBeenCalled();
       } finally {
         await module.close();
       }
+    }
+  );
+
+  it.each(['password', 'google'])(
+    'records a failed %s authentication without a token',
+    async (method) => {
+      jest.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 401 }));
+      const service = new AuthService(
+        {} as JwtService,
+        { getOrThrow: () => 'test' } as unknown as ConfigService,
+        {} as RolesService,
+        audit as unknown as AuditLogService,
+        attempts as unknown as LoginAttemptsService,
+        {} as PermissionCacheService,
+        {} as NavigationService,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never
+      );
+      if (method === 'password') {
+        await expect(
+          service.login({ email: profile.email, password: 'password', applicationCode: 'app_aim' })
+        ).rejects.toThrow('Credenciales inválidas');
+      } else {
+        await expect(service.googleCallback('sensitive-token', 'app_aim')).rejects.toThrow(
+          'Token OAuth inválido'
+        );
+      }
+      expect(attempts.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          method: method === 'password' ? 'PASSWORD' : 'GOOGLE',
+          failureReason: method === 'password' ? 'INVALID_CREDENTIALS' : 'OAUTH_PROVIDER_ERROR',
+        })
+      );
+      expect(JSON.stringify(attempts.record.mock.calls)).not.toContain('sensitive-token');
+      expect(JSON.stringify(attempts.record.mock.calls)).not.toContain('password');
     }
   );
 

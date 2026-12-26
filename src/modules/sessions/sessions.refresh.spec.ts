@@ -3,6 +3,7 @@ import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { LoginAttemptsService } from '../../common/services/login-attempts.service';
 import { Application } from '../applications/entities/application.entity';
 import { AuthService } from '../auth/auth.service';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
@@ -42,6 +43,7 @@ describe('Session permission on token refresh', () => {
       imports: [JwtModule.register({ secret: 'test-access-secret' })],
       providers: [
         AuthService,
+        { provide: LoginAttemptsService, useValue: { record: jest.fn().mockResolvedValue(undefined) } },
         { provide: ConfigService, useValue: { getOrThrow: (key: string) => ({
           REFRESH_TOKEN_SECRET: 'test-refresh-secret',
           REFRESH_TOKEN_EXPIRES_IN: '1h',

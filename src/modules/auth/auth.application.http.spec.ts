@@ -5,6 +5,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 
 describe('Session application HTTP contract', () => {
   let app: INestApplication<App>;
@@ -16,7 +17,10 @@ describe('Session application HTTP contract', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AuthController],
-      providers: [{ provide: AuthService, useValue: authService }],
+      providers: [
+        { provide: AuthService, useValue: authService },
+        { provide: SecurityEventsService, useValue: { recordUnknown: jest.fn() } },
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(

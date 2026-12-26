@@ -3,6 +3,7 @@ import { Injectable, NestMiddleware } from '@nestjs/common';
 import { NextFunction, Request, Response } from 'express';
 
 import { RequestContextService } from '../context/request-context.service';
+import { normalizeClientIp } from '../services/security-events.service';
 
 @Injectable()
 export class RequestContextMiddleware implements NestMiddleware {
@@ -12,14 +13,9 @@ export class RequestContextMiddleware implements NestMiddleware {
     this.requestContextService.run(() => {
       this.requestContextService.clear();
 
-      const forwarded = request.headers['x-forwarded-for'];
-
-      const ip =
-        typeof forwarded === 'string'
-          ? forwarded.split(',')[0].trim()
-          : (request.ip ?? request.socket.remoteAddress ?? null);
-
-      this.requestContextService.setIp(ip);
+      this.requestContextService.setIp(
+        normalizeClientIp(request.ip ?? request.socket.remoteAddress)
+      );
 
       next();
     });

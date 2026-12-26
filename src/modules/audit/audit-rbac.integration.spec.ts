@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Repository } from 'typeorm';
 import { AuditContextService } from '../../common/services/audit-context.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { IAM_APPLICATION_ID } from '../../common/constants/iam-application.constant';
 import { AuditLog } from './entities/audit-log.entity';
@@ -115,7 +116,10 @@ describe('RBAC audit integration', () => {
     const guard = new PermissionsGuard(
       reflector,
       new RequestContextService(),
-      auditLogService as unknown as AuditLogService
+      auditLogService as unknown as AuditLogService,
+      {
+        observeRbacDenial: jest.fn().mockResolvedValue(undefined),
+      } as unknown as SecurityEventsService
     );
     const handler = () => undefined;
     const context = {

@@ -2,6 +2,7 @@ import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuditLogEvent } from '../../common/interfaces/audit-log-event.interface';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { MonitoringController } from './monitoring.controller';
@@ -40,7 +41,10 @@ describe('Monitoring RBAC authorization', () => {
     const guard = new PermissionsGuard(
       reflector,
       new RequestContextService(),
-      auditLogService as unknown as AuditLogService
+      auditLogService as unknown as AuditLogService,
+      {
+        observeRbacDenial: jest.fn().mockResolvedValue(undefined),
+      } as unknown as SecurityEventsService
     );
 
     await expect(
@@ -55,7 +59,10 @@ describe('Monitoring RBAC authorization', () => {
     const guard = new PermissionsGuard(
       new Reflector(),
       new RequestContextService(),
-      auditLogService as unknown as AuditLogService
+      auditLogService as unknown as AuditLogService,
+      {
+        observeRbacDenial: jest.fn().mockResolvedValue(undefined),
+      } as unknown as SecurityEventsService
     );
 
     await expect(

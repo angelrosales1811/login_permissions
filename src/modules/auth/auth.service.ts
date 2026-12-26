@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import crypto from 'crypto';
@@ -13,6 +13,8 @@ import { Repository } from 'typeorm';
 import { UserProfile } from '../users/entities/user-profile.entity';
 
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { LoginAttempt, LoginAttemptsService } from '../../common/services/login-attempts.service';
+import { AuditLogEvent } from '../../common/interfaces/audit-log-event.interface';
 import { Application } from '../applications/entities/application.entity';
 import { NavigationService } from '../navigation/navigation.service';
 import { PermissionCache } from '../permissions/entities/permission-cache.entity';
@@ -49,13 +51,22 @@ interface SessionMetadata {
   user_agent?: string;
 }
 
+interface AttemptContext {
+  authUserId?: string;
+  email?: string;
+  failureReason: string;
+}
+
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly rolesService: RolesService,
     private readonly auditLogService: AuditLogService,
+    private readonly loginAttemptsService: LoginAttemptsService,
     private readonly permissionCacheService: PermissionCacheService,
     private readonly navigationService: NavigationService,
 
@@ -89,6 +100,22 @@ export class AuthService {
     @InjectRepository(UserProfile)
     private readonly userProfileRepository: Repository<UserProfile>
   ) {}
+
+  private async recordAuthAudit(event: AuditLogEvent): Promise<void> {
+    try {
+      await this.auditLogService.record(event);
+    } catch {
+      this.logger.error(`[AUTH_AUDIT_RECORD_FAILED] action=${event.action}`);
+    }
+  }
+
+  private async recordLoginAttempt(attempt: LoginAttempt): Promise<void> {
+    try {
+      await this.loginAttemptsService.record(attempt);
+    } catch {
+      this.logger.error('[LOGIN_ATTEMPT_RECORD_FAILED] code=UNAVAILABLE');
+    }
+  }
 
   private async getIamApplicationId(): Promise<string | undefined> {
     const application = await this.applicationRepository.findOne({
@@ -247,7 +274,7 @@ export class AuthService {
 
     if (cache) {
       console.log(`[RBAC] CACHE HIT ${userId}`);
-      await this.auditLogService.record({
+      await this.recordAuthAudit({
         userId,
         action: AUDIT_ACTIONS.CACHE_HIT,
         moduleName: 'AUTH',
@@ -259,7 +286,7 @@ export class AuthService {
     }
 
     console.warn(`[RBAC] CACHE MISS ${userId}`);
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId,
       action: AUDIT_ACTIONS.CACHE_MISS,
       moduleName: 'AUTH',
@@ -274,7 +301,7 @@ export class AuthService {
     }
 
     console.warn(`[RBAC] CACHE RECOVERED ${userId}`);
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId,
       action: AUDIT_ACTIONS.CACHE_RECOVERED,
       moduleName: 'AUTH',
@@ -382,11 +409,8 @@ export class AuthService {
 
     const savedProfile = await this.userProfileRepository.save(profile);
 
-    const applicationId = await this.getIamApplicationId();
-
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId: savedProfile.id,
-      applicationId,
       action: AUDIT_ACTIONS.GOOGLE_REGISTER,
       moduleName: 'AUTH',
       entityName: AUDIT_ENTITIES.USER_PROFILE,
@@ -432,7 +456,7 @@ export class AuthService {
       active: true,
     });
 
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId,
       applicationId,
       action: AUDIT_ACTIONS.ASSIGN_GUEST_ROLE,
@@ -472,9 +496,50 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto, metadata: SessionMetadata = {}) {
+    const context: AttemptContext = {
+      email: loginDto.email,
+      failureReason: 'UNKNOWN_AUTH_FAILURE',
+    };
+    try {
+      const result = await this.loginInternal(loginDto, metadata, context);
+      await this.recordLoginAttempt({
+        method: 'PASSWORD',
+        applicationCode: loginDto.applicationCode,
+        email: context.email,
+        authUserId: context.authUserId,
+        ip: metadata.ip,
+        success: true,
+      });
+      return result;
+    } catch (error) {
+      await this.recordLoginAttempt({
+        method: 'PASSWORD',
+        applicationCode: loginDto.applicationCode,
+        email: context.email,
+        authUserId: context.authUserId,
+        ip: metadata.ip,
+        success: false,
+        failureReason: context.failureReason,
+      });
+      throw error;
+    }
+  }
+
+  private async loginInternal(
+    loginDto: LoginDto,
+    metadata: SessionMetadata,
+    context: AttemptContext
+  ) {
     const { email, password, applicationCode } = loginDto;
 
-    const supabaseAuth = await this.authenticateWithSupabase(email, password);
+    let supabaseAuth: SupabaseLoginResponse;
+    try {
+      supabaseAuth = await this.authenticateWithSupabase(email, password);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) context.failureReason = 'INVALID_CREDENTIALS';
+      throw error;
+    }
+    context.authUserId = supabaseAuth.user.id;
     const profile = await this.userProfileRepository.findOne({
       where: {
         auth_user_id: supabaseAuth.user.id,
@@ -483,6 +548,7 @@ export class AuthService {
     });
 
     if (!profile) {
+      context.failureReason = 'ACCOUNT_UNAVAILABLE';
       throw new UnauthorizedException('Perfil de usuario no encontrado');
     }
 
@@ -566,11 +632,8 @@ export class AuthService {
       created_at: new Date(),
     });
 
-    const applicationId = await this.getIamApplicationId();
-
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId: profile.id,
-      applicationId,
       action: AUDIT_ACTIONS.LOGIN,
       moduleName: 'AUTH',
       entityName: AUDIT_ENTITIES.USER,
@@ -708,6 +771,43 @@ export class AuthService {
     applicationCode: string,
     metadata: SessionMetadata = {}
   ) {
+    const context: AttemptContext = { failureReason: 'OAUTH_PROVIDER_ERROR' };
+    try {
+      const result = await this.googleCallbackInternal(
+        accessToken,
+        applicationCode,
+        metadata,
+        context
+      );
+      await this.recordLoginAttempt({
+        method: 'GOOGLE',
+        applicationCode,
+        email: context.email,
+        authUserId: context.authUserId,
+        ip: metadata.ip,
+        success: true,
+      });
+      return result;
+    } catch (error) {
+      await this.recordLoginAttempt({
+        method: 'GOOGLE',
+        applicationCode,
+        email: context.email,
+        authUserId: context.authUserId,
+        ip: metadata.ip,
+        success: false,
+        failureReason: context.failureReason,
+      });
+      throw error;
+    }
+  }
+
+  private async googleCallbackInternal(
+    accessToken: string,
+    applicationCode: string,
+    metadata: SessionMetadata,
+    context: AttemptContext
+  ) {
     if (!accessToken) {
       throw new BadRequestException('Access token requerido');
     }
@@ -725,6 +825,9 @@ export class AuthService {
     }
 
     const user = (await response.json()) as SupabaseOAuthUser;
+    context.authUserId = user.id;
+    context.email = user.email;
+    context.failureReason = 'UNKNOWN_AUTH_FAILURE';
     const sessionApplicationId = await this.getSessionApplicationId(applicationCode);
 
     const existingProfile = await this.userProfileRepository.findOne({
@@ -752,14 +855,12 @@ export class AuthService {
     });
 
     if (!profile.active) {
+      context.failureReason = 'ACCOUNT_DISABLED';
       throw new UnauthorizedException('Cuenta de usuario desactivada');
     }
 
-    const applicationId = await this.getIamApplicationId();
-
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId: profile.id,
-      applicationId,
       action: AUDIT_ACTIONS.LOGIN,
       moduleName: 'AUTH',
       entityName: AUDIT_ENTITIES.USER,
@@ -772,9 +873,8 @@ export class AuthService {
     });
 
     if (profileCreated) {
-      await this.auditLogService.record({
+      await this.recordAuthAudit({
         userId: profile.id,
-        applicationId,
         action: AUDIT_ACTIONS.FIRST_ACCESS,
         moduleName: 'AUTH',
         entityName: AUDIT_ENTITIES.USER_PROFILE,
@@ -796,8 +896,7 @@ export class AuthService {
         profile.id
       );
 
-      await this.auditLogService.record({
-        applicationId,
+      await this.recordAuthAudit({
         action: AUDIT_ACTIONS.INITIAL_CACHE_GENERATED,
         moduleName: 'AUTH',
         entityName: AUDIT_ENTITIES.PERMISSION_CACHE,
@@ -815,8 +914,7 @@ export class AuthService {
         throw new BadRequestException('Provisioning inválido: no existen menús visibles');
       }
 
-      await this.auditLogService.record({
-        applicationId,
+      await this.recordAuthAudit({
         action: AUDIT_ACTIONS.MENU_PROVISIONED,
         moduleName: 'AUTH',
         entityName: AUDIT_ENTITIES.NAVIGATION,
@@ -829,9 +927,8 @@ export class AuthService {
 
     const authResult = await this.generatePlatformTokens(profile, sessionApplicationId, metadata);
 
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId: profile.id,
-      applicationId,
       action: AUDIT_ACTIONS.GOOGLE_LOGIN,
       moduleName: 'AUTH',
       entityName: AUDIT_ENTITIES.JWT,
@@ -931,7 +1028,7 @@ export class AuthService {
 
       const applicationId = await this.getIamApplicationId();
 
-      await this.auditLogService.record({
+      await this.recordAuthAudit({
         userId: token.user_id,
         applicationId,
         action: AUDIT_ACTIONS.REFRESH_TOKEN_REUSE_DETECTED,
@@ -961,7 +1058,7 @@ export class AuthService {
     });
 
     if (!session) {
-      await this.auditLogService.record({
+      await this.recordAuthAudit({
         userId: payload.sub,
 
         action: AUDIT_ACTIONS.INVALID_SESSION,
@@ -1028,7 +1125,7 @@ export class AuthService {
 
     const applicationId = await this.getIamApplicationId();
 
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId: payload.sub,
       applicationId,
       action: AUDIT_ACTIONS.REFRESH,
@@ -1115,7 +1212,7 @@ export class AuthService {
 
       const roles = await this.rolesService.getUserRoles(payload.sub);
 
-      await this.auditLogService.record({
+      await this.recordAuthAudit({
         userId: payload.sub,
         action: AUDIT_ACTIONS.TOKEN_INTROSPECTION,
         moduleName: 'AUTH',
@@ -1183,7 +1280,7 @@ export class AuthService {
 
     const applicationId = await this.getIamApplicationId();
 
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId,
       applicationId,
       action: AUDIT_ACTIONS.LOGOUT,
@@ -1225,7 +1322,7 @@ export class AuthService {
 
     const applicationId = await this.getIamApplicationId();
 
-    await this.auditLogService.record({
+    await this.recordAuthAudit({
       userId,
       applicationId,
       action: AUDIT_ACTIONS.LOGOUT_ALL,
