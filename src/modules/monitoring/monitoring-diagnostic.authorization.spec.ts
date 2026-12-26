@@ -16,6 +16,9 @@ import { MonitoringCatalogsService } from './services/monitoring-catalogs.servic
 import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
+import { MonitoringHealthService } from './services/monitoring-health.service';
+import { MonitoringSecurityService } from './services/monitoring-security.service';
+import { MonitoringUsageService } from './services/monitoring-usage.service';
 
 describe('diagnostic HTTP authorization', () => {
   let app: INestApplication<App>;
@@ -49,6 +52,9 @@ describe('diagnostic HTTP authorization', () => {
         { provide: MonitoringUsersService, useValue: {} },
         { provide: MonitoringCatalogsService, useValue: {} },
         { provide: MonitoringDiagnosticService, useValue: diagnostics },
+        { provide: MonitoringHealthService, useValue: { getHealth: jest.fn() } },
+        { provide: MonitoringUsageService, useValue: { getUsage: jest.fn() } },
+        { provide: MonitoringSecurityService, useValue: { getSecurity: jest.fn() } },
       ],
     }).compile();
     app = moduleRef.createNestApplication();

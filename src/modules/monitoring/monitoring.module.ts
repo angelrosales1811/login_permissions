@@ -8,6 +8,9 @@ import { MonitoringCatalogsService } from './services/monitoring-catalogs.servic
 import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
+import { MonitoringHealthService } from './services/monitoring-health.service';
+import { MonitoringSecurityService } from './services/monitoring-security.service';
+import { MonitoringUsageService } from './services/monitoring-usage.service';
 
 @Module({
   imports: [AuthModule, SessionsModule],
@@ -17,6 +20,9 @@ import { MonitoringUsersService } from './services/monitoring-users.service';
     MonitoringUsersService,
     MonitoringCatalogsService,
     MonitoringDiagnosticService,
+    MonitoringHealthService,
+    MonitoringUsageService,
+    MonitoringSecurityService,
     JwtAuthGuard,
     PermissionsGuard,
   ],

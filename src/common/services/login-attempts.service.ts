@@ -152,7 +152,21 @@ export class LoginAttemptsService {
     if (!Number.isInteger(cooldown) || cooldown < 120) {
       throw new Error('SECURITY_EPISODE_COOLDOWN_SECONDS must be an integer of at least 120');
     }
-    const windowStart = new Date(at.getTime() - 120_000);
+    const threshold = Number(this.configService.get<string>('SECURITY_BRUTE_FORCE_THRESHOLD') ?? 5);
+    const windowSeconds = Number(
+      this.configService.get<string>('SECURITY_BRUTE_FORCE_WINDOW_SECONDS') ?? 120
+    );
+    if (
+      !Number.isInteger(threshold) ||
+      threshold < 2 ||
+      threshold > 2_147_483_647 ||
+      !Number.isInteger(windowSeconds) ||
+      windowSeconds < 1 ||
+      windowSeconds > 3600
+    ) {
+      throw new Error('Invalid brute-force detection settings');
+    }
+    const windowStart = new Date(at.getTime() - windowSeconds * 1000);
     const episodeStart = new Date(at.getTime() - cooldown * 1000);
 
     for (const group of groups) {
@@ -189,7 +203,7 @@ export class LoginAttemptsService {
 
     const evidence = groups.flatMap((group): Evidence[] => {
       const items: Evidence[] = [];
-      if (group.count >= 5) {
+      if (group.count >= threshold) {
         items.push({
           kind: group.kind,
           keyHash: group.hash,
@@ -198,7 +212,7 @@ export class LoginAttemptsService {
           count: group.count,
         });
       }
-      if (applicationId && group.contextualCount >= 5) {
+      if (applicationId && group.contextualCount >= threshold) {
         items.push({
           kind: group.kind,
           keyHash: group.hash,
@@ -236,7 +250,7 @@ export class LoginAttemptsService {
         }
       }
     } else {
-      metadata = { windowSeconds: 120, evidence: [], relatedAlertIds: [] };
+      metadata = { windowSeconds, evidence: [], relatedAlertIds: [] };
       const inserted: Array<{ id: string }> = await manager.query(
         `INSERT INTO security.security_events
           (action, severity, application_attribution, occurred_at, metadata)

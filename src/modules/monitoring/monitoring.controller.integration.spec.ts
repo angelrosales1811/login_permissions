@@ -6,6 +6,9 @@ import { App } from 'supertest/types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { MonitoringController } from './monitoring.controller';
+import { MonitoringHealthService } from './services/monitoring-health.service';
+import { MonitoringSecurityService } from './services/monitoring-security.service';
+import { MonitoringUsageService } from './services/monitoring-usage.service';
 import { MonitoringCatalogsService } from './services/monitoring-catalogs.service';
 import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
@@ -30,7 +33,16 @@ describe('MonitoringController HTTP integration', () => {
     getSummary: jest.fn(),
     getIssues: jest.fn(),
   };
+  const healthService = { getHealth: jest.fn() };
+  const usageService = { getUsage: jest.fn() };
+  const securityService = { getSecurity: jest.fn() };
   const routeCases = [
+    { path: '/monitoring/health?days=14', handler: healthService.getHealth },
+    { path: '/monitoring/usage?page=1&limit=10', handler: usageService.getUsage },
+    {
+      path: '/monitoring/security?startDate=2026-12-01&endDate=2026-12-02',
+      handler: securityService.getSecurity,
+    },
     { path: '/monitoring/diagnostics/summary', handler: diagnosticService.getSummary },
     { path: '/monitoring/diagnostics/issues', handler: diagnosticService.getIssues },
     { path: '/monitoring/dashboard', handler: overviewService.getDashboard },
@@ -61,6 +73,9 @@ describe('MonitoringController HTTP integration', () => {
         { provide: MonitoringUsersService, useValue: usersService },
         { provide: MonitoringCatalogsService, useValue: catalogsService },
         { provide: MonitoringDiagnosticService, useValue: diagnosticService },
+        { provide: MonitoringHealthService, useValue: healthService },
+        { provide: MonitoringUsageService, useValue: usageService },
+        { provide: MonitoringSecurityService, useValue: securityService },
       ],
     });
     const moduleRef: TestingModule = await builder
@@ -95,6 +110,9 @@ describe('MonitoringController HTTP integration', () => {
     catalogsService.getRecent.mockResolvedValue({ items: [] });
     diagnosticService.getSummary.mockResolvedValue({ topIssues: [] });
     diagnosticService.getIssues.mockResolvedValue({ items: [] });
+    healthService.getHealth.mockResolvedValue({ catalog_issues: [] });
+    usageService.getUsage.mockResolvedValue({ top_users: { items: [] } });
+    securityService.getSecurity.mockResolvedValue({ security_events: [], login_failures: [] });
   });
 
   afterAll(async () => {
@@ -115,6 +133,32 @@ describe('MonitoringController HTTP integration', () => {
     await request(app.getHttpServer())
       .get('/api/v1/monitoring/catalogs/recent?unexpected=true')
       .expect(400);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/health?startDate=2026-12-01T00:00:00')
+      .expect(400);
+    await request(app.getHttpServer()).get('/api/v1/monitoring/usage?page=0').expect(400);
+    await request(app.getHttpServer()).get('/api/v1/monitoring/usage?page=1001').expect(400);
+    await request(app.getHttpServer())
+      .get('/api/v1/monitoring/security?application_id=invalid')
+      .expect(400);
+  });
+
+  it('documents the analytics filters and routes', () => {
+    const document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    for (const endpoint of ['health', 'usage', 'security']) {
+      const operation = document.paths[`/api/v1/monitoring/${endpoint}`].get;
+      expect(operation?.parameters).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'startDate', required: false }),
+          expect.objectContaining({ name: 'endDate', required: false }),
+          expect.objectContaining({ name: 'application_id', required: false }),
+        ])
+      );
+      expect(operation?.responses).toHaveProperty('200');
+      expect(operation?.responses).toHaveProperty('401');
+      expect(operation?.responses).toHaveProperty('403');
+    }
   });
 
   it('validates diagnostic filters and pagination on both routes', async () => {

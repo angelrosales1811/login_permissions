@@ -13,6 +13,7 @@ import {
 import { Permissions } from '../auth/decorators/permission.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
+import { MonitoringAnalyticsQueryDto } from './dto/monitoring-analytics-query.dto';
 import {
   DiagnosticIssuesQueryDto,
   DiagnosticIssuesResponseDto,
@@ -26,6 +27,9 @@ import {
   MonitoringPeriodPageQueryDto,
   MonitoringRecentQueryDto,
 } from './dto/monitoring-query.dto';
+import { MonitoringHealthResponseDto } from './dto/monitoring-health.dto';
+import { MonitoringSecurityResponseDto } from './dto/monitoring-security.dto';
+import { MonitoringUsageResponseDto } from './dto/monitoring-usage.dto';
 import {
   MonitoringApplicationsCatalogResponseDto,
   MonitoringApplicationsUsageResponseDto,
@@ -41,6 +45,9 @@ import { MonitoringCatalogsService } from './services/monitoring-catalogs.servic
 import { MonitoringDiagnosticService } from './services/monitoring-diagnostic.service';
 import { MonitoringOverviewService } from './services/monitoring-overview.service';
 import { MonitoringUsersService } from './services/monitoring-users.service';
+import { MonitoringHealthService } from './services/monitoring-health.service';
+import { MonitoringSecurityService } from './services/monitoring-security.service';
+import { MonitoringUsageService } from './services/monitoring-usage.service';
 
 @ApiTags('Monitoring')
 @ApiBearerAuth('JWT-auth')
@@ -54,8 +61,47 @@ export class MonitoringController {
     private readonly overviewService: MonitoringOverviewService,
     private readonly usersService: MonitoringUsersService,
     private readonly catalogsService: MonitoringCatalogsService,
-    private readonly diagnosticService: MonitoringDiagnosticService
+    private readonly diagnosticService: MonitoringDiagnosticService,
+    private readonly healthService: MonitoringHealthService,
+    private readonly usageService: MonitoringUsageService,
+    private readonly securityService: MonitoringSecurityService
   ) {}
+
+  @Get('health')
+  @ApiOperation({
+    summary: 'Consultar la salud de catálogos, relaciones RBAC y usuarios',
+    description:
+      'Lista catálogos inactivos/huérfanos, relaciones directamente inactivas y perfiles sin roles o sesiones. Perfil inactivo no equivale a bloqueo de Auth. Solo lectura.',
+  })
+  @ApiBadRequestResponse({ description: 'Fechas, período, filtros o paginación inválidos.' })
+  @ApiResponse({ status: 200, type: MonitoringHealthResponseDto })
+  getHealth(@Query() query: MonitoringAnalyticsQueryDto): Promise<MonitoringHealthResponseDto> {
+    return this.healthService.getHealth(query);
+  }
+
+  @Get('usage')
+  @ApiOperation({
+    summary: 'Consultar uso, usuarios activos y tendencia de sesiones',
+    description:
+      'Incluye usuarios ordenados por sesiones, uso auditado de catálogos y serie horaria/diaria/semanal. IPs agregadas a prefijos de red. El uso de catálogos requiere el ID en la ruta auditada.',
+  })
+  @ApiBadRequestResponse({ description: 'Fechas, período, filtros o paginación inválidos.' })
+  @ApiResponse({ status: 200, type: MonitoringUsageResponseDto })
+  getUsage(@Query() query: MonitoringAnalyticsQueryDto): Promise<MonitoringUsageResponseDto> {
+    return this.usageService.getUsage(query);
+  }
+
+  @Get('security')
+  @ApiOperation({
+    summary: 'Consultar eventos, fallos de inicio de sesión y señales de riesgo',
+    description:
+      'Agrupa eventos por día local y severidad/tipo, enmascara correos y reporta señales agregadas como sospechas, no ataques confirmados. Solo lectura.',
+  })
+  @ApiBadRequestResponse({ description: 'Fechas, período, filtros o paginación inválidos.' })
+  @ApiResponse({ status: 200, type: MonitoringSecurityResponseDto })
+  getSecurity(@Query() query: MonitoringAnalyticsQueryDto): Promise<MonitoringSecurityResponseDto> {
+    return this.securityService.getSecurity(query);
+  }
 
   @Get('diagnostics/summary')
   @ApiOperation({
