@@ -7,6 +7,7 @@ import type { Request } from 'express';
 import { AuditLogService } from '../../common/services/audit-log.service';
 import { LoginAttemptsService } from '../../common/services/login-attempts.service';
 import { SecurityEventsService } from '../../common/services/security-events.service';
+import { ClientIpService } from '../../common/services/client-ip.service';
 import { Application } from '../applications/entities/application.entity';
 import { NavigationService } from '../navigation/navigation.service';
 import { PermissionCache } from '../permissions/entities/permission-cache.entity';
@@ -44,7 +45,7 @@ describe('Session metadata on authentication', () => {
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const request = {
     ip: '192.0.2.10',
-    socket: { remoteAddress: '192.0.2.20' },
+    socket: { remoteAddress: '192.0.2.10' },
     get: jest.fn().mockReturnValue('test-browser'),
   } as unknown as Request;
 
@@ -67,8 +68,16 @@ describe('Session metadata on authentication', () => {
   });
 
   it.each([
-    ['password', request, '192.0.2.10', 'test-browser', 'app_aim', 'app-id'],
-    ['google', request, '192.0.2.10', 'test-browser', 'app_school_portfolio', 'school-id'],
+    ['password', request, '192.0.2.10', 'test-browser', 'app_aim', 'app-id', 'direct'],
+    [
+      'google',
+      request,
+      '192.0.2.10',
+      'test-browser',
+      'app_school_portfolio',
+      'school-id',
+      'direct',
+    ],
     [
       'password',
       {
@@ -80,10 +89,24 @@ describe('Session metadata on authentication', () => {
       undefined,
       'app_aim',
       'app-id',
+      'direct',
+    ],
+    [
+      'password',
+      {
+        headers: { 'x-forwarded-for': '203.0.113.25' },
+        socket: { remoteAddress: '127.0.0.1' },
+        get: () => 'test-browser',
+      } as unknown as Request,
+      '203.0.113.25',
+      'test-browser',
+      'app_aim',
+      'app-id',
+      'vercel',
     ],
   ])(
     'saves available client metadata for %s login',
-    async (method, client, ip, userAgent, applicationCode, applicationId) => {
+    async (method, client, ip, userAgent, applicationCode, applicationId, source) => {
       jest
         .spyOn(global, 'fetch')
         .mockImplementation(() =>
@@ -100,13 +123,21 @@ describe('Session metadata on authentication', () => {
         controllers: [AuthController],
         providers: [
           AuthService,
+          ClientIpService,
           { provide: LoginAttemptsService, useValue: attempts },
           {
             provide: SecurityEventsService,
             useValue: { recordUnknown: jest.fn().mockResolvedValue(undefined) },
           },
           { provide: JwtService, useValue: { signAsync: jest.fn().mockResolvedValue('token') } },
-          { provide: ConfigService, useValue: { getOrThrow: jest.fn().mockReturnValue('test') } },
+          {
+            provide: ConfigService,
+            useValue: {
+              getOrThrow: jest.fn().mockReturnValue('test'),
+              get: (name: string) =>
+                name === 'CLIENT_IP_SOURCE' ? source : name === 'VERCEL' ? '1' : undefined,
+            },
+          },
           { provide: RolesService, useValue: { getUserRoles: jest.fn().mockResolvedValue([]) } },
           {
             provide: AuditLogService,

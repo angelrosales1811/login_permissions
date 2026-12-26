@@ -9,6 +9,7 @@ import { AuthUser } from '../interfaces/auth-user.interface';
 import { SecurityEventsService } from '../../../common/services/security-events.service';
 import { SessionRejectedException } from '../session-rejected.exception';
 import { Request } from 'express';
+import { ClientIpService } from '../../../common/services/client-ip.service';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -16,7 +17,8 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
   constructor(
     private readonly requestContextService: RequestContextService,
-    private readonly securityEvents: SecurityEventsService
+    private readonly securityEvents: SecurityEventsService,
+    private readonly clientIpService: ClientIpService
   ) {
     super();
   }
@@ -42,13 +44,20 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
             action = 'JWT_MALFORMED';
           }
         }
+        const route: unknown = request.route;
         try {
           await this.securityEvents.recordUnknown({
             action,
-            ip: request.ip ?? request.socket?.remoteAddress,
+            ip: this.clientIpService.resolve(request),
             metadata: {
               method: request.method,
-              route: typeof request.route?.path === 'string' ? request.route.path : '<unknown>',
+              route:
+                typeof route === 'object' &&
+                route !== null &&
+                'path' in route &&
+                typeof route.path === 'string'
+                  ? route.path
+                  : '<unknown>',
             },
           });
         } catch {

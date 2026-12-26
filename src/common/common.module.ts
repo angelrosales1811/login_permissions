@@ -10,6 +10,7 @@ import { AuditEntityService } from './services/audit-entity.service';
 import { AuditLogService } from './services/audit-log.service';
 import { SecurityEventsService } from './services/security-events.service';
 import { LoginAttemptsService } from './services/login-attempts.service';
+import { ClientIpService } from './services/client-ip.service';
 
 @Global()
 @Module({
@@ -22,6 +23,7 @@ import { LoginAttemptsService } from './services/login-attempts.service';
     AuditLogService,
     SecurityEventsService,
     LoginAttemptsService,
+    ClientIpService,
   ],
   exports: [
     RequestContextService,
@@ -30,6 +32,7 @@ import { LoginAttemptsService } from './services/login-attempts.service';
     AuditLogService,
     SecurityEventsService,
     LoginAttemptsService,
+    ClientIpService,
   ],
 })
 export class CommonModule {}

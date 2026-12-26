@@ -8,6 +8,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { SecurityEventsService } from '../../common/services/security-events.service';
+import { ClientIpService } from '../../common/services/client-ip.service';
 import { RolesService } from '../roles/roles.service';
 import { UserSession } from './entities/user-session.entity';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -29,7 +30,9 @@ describe('JWT security events over HTTP', () => {
   const sessionId = '223e4567-e89b-42d3-a456-426614174000';
   const session = { id: sessionId, user_id: userId, active: true };
   const sessions = { findOne: jest.fn() };
-  const events = { recordUnknown: jest.fn() };
+  const events = {
+    recordUnknown: jest.fn<Promise<void>, Parameters<SecurityEventsService['recordUnknown']>>(),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -38,8 +41,12 @@ describe('JWT security events over HTTP', () => {
       providers: [
         JwtStrategy,
         JwtAuthGuard,
+        ClientIpService,
         RequestContextService,
-        { provide: ConfigService, useValue: { getOrThrow: () => 'test-secret' } },
+        {
+          provide: ConfigService,
+          useValue: { getOrThrow: () => 'test-secret', get: () => undefined },
+        },
         { provide: RolesService, useValue: { getUserRoles: jest.fn().mockResolvedValue([]) } },
         { provide: getRepositoryToken(UserSession), useValue: sessions },
         { provide: SecurityEventsService, useValue: events },

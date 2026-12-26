@@ -7,6 +7,8 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { ClientIpService } from '../../common/services/client-ip.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { MonitoringController } from './monitoring.controller';
@@ -38,6 +40,11 @@ describe('diagnostic HTTP authorization', () => {
         PermissionsGuard,
         RequestContextService,
         { provide: AuditLogService, useValue: { record: jest.fn().mockResolvedValue(undefined) } },
+        { provide: ClientIpService, useValue: { resolve: () => null } },
+        {
+          provide: SecurityEventsService,
+          useValue: { recordUnknown: jest.fn(), observeRbacDenial: jest.fn() },
+        },
         { provide: MonitoringOverviewService, useValue: {} },
         { provide: MonitoringUsersService, useValue: {} },
         { provide: MonitoringCatalogsService, useValue: {} },

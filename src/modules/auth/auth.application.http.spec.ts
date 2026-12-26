@@ -6,6 +6,7 @@ import { App } from 'supertest/types';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { SecurityEventsService } from '../../common/services/security-events.service';
+import { ClientIpService } from '../../common/services/client-ip.service';
 
 describe('Session application HTTP contract', () => {
   let app: INestApplication<App>;
@@ -19,6 +20,7 @@ describe('Session application HTTP contract', () => {
       controllers: [AuthController],
       providers: [
         { provide: AuthService, useValue: authService },
+        { provide: ClientIpService, useValue: { resolve: () => null } },
         { provide: SecurityEventsService, useValue: { recordUnknown: jest.fn() } },
       ],
     }).compile();

@@ -119,8 +119,8 @@ Errores de validacion DTO anteriores al servicio y fallos OAuth que suceden
 fuera del backend no se registran como intentos. Un fallo tecnico procesado
 puede contarse como fallo de autenticacion: revisar su impacto antes de usar
 las alertas para bloqueos automaticos. Un perfil ausente o inactivo se registra
-como `ACCOUNT_UNAVAILABLE`. Las IP dependen de la configuracion confiable de
-proxies de Express; no se acepta directamente `X-Forwarded-For`.
+como `ACCOUNT_UNAVAILABLE`. La resolucion de IP depende del perimetro de proxy
+y de `CLIENT_IP_SOURCE`; ver [reporte de IP](./REPORTE-IP-PROXY-VERCEL.md).
 
 ## Evidencia de validacion
 

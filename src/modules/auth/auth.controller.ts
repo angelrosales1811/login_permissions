@@ -35,11 +35,15 @@ import { OAuthUrlResponseDto } from './dto/oauth-url-response.dto';
 import { GoogleCallbackResponseDto } from './dto/google-callback-response.dto';
 import { GoogleCallbackDto } from './dto/google-callback.dto';
 import { TokenIntrospectionDto } from './dto/token-introspection.dto';
+import { ClientIpService } from '../../common/services/client-ip.service';
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly clientIpService: ClientIpService
+  ) {}
 
   @Get('google')
   @ApiOperation({
@@ -111,7 +115,7 @@ export class AuthController {
     @Req() request: Request
   ) {
     return this.authService.googleCallback(dto.accessToken, dto.applicationCode, {
-      ip: request.ip ?? request.socket.remoteAddress,
+      ip: this.clientIpService.resolve(request) ?? undefined,
       user_agent: request.get('user-agent'),
     });
   }
@@ -177,7 +181,7 @@ export class AuthController {
   })
   login(@Body() loginDto: LoginDto, @Req() request: Request) {
     return this.authService.login(loginDto, {
-      ip: request.ip ?? request.socket.remoteAddress,
+      ip: this.clientIpService.resolve(request) ?? undefined,
       user_agent: request.get('user-agent'),
     });
   }

@@ -4,6 +4,8 @@ import { AuthService } from '../auth/auth.service';
 import { UserSession } from '../auth/entities/user-session.entity';
 import { RequestContextService } from '../../common/context/request-context.service';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { ClientIpService } from '../../common/services/client-ip.service';
+import { SecurityEventsService } from '../../common/services/security-events.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permission.guard';
 import { NavigationService } from '../navigation/navigation.service';
@@ -42,6 +44,8 @@ describe('Session administration controllers', () => {
         { provide: PermissionsGuard, useValue: { canActivate: jest.fn() } },
         { provide: RequestContextService, useValue: {} },
         { provide: AuditLogService, useValue: { record: jest.fn() } },
+        { provide: ClientIpService, useValue: { resolve: () => null } },
+        { provide: SecurityEventsService, useValue: {} },
       ],
     }).compile();
 
