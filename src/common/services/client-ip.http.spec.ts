@@ -107,43 +107,62 @@ describe('Client IP propagation over HTTP', () => {
     jest.restoreAllMocks();
   });
 
-  it('propagates the Vercel IP through login, OAuth, audit, access and JWT rejection', async () => {
-    await start('vercel');
-    const ip = '203.0.113.25';
-    await request(app.getHttpServer())
-      .post('/auth/login')
-      .set('X-Forwarded-For', ip)
-      .send({ email: 'user@example.test', password: 'password', applicationCode: 'app_aim' })
-      .expect(200);
-    expect(auth.login).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ ip }));
+  it.each(['X-Forwarded-For', 'X-Vercel-Forwarded-For'])(
+    'propagates %s through login, OAuth, audit, access and JWT rejection',
+    async (header) => {
+      await start('vercel');
+      const ip = '203.0.113.25';
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .set(header, ip)
+        .send({ email: 'user@example.test', password: 'password', applicationCode: 'app_aim' })
+        .expect(200);
+      expect(auth.login).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ip })
+      );
 
-    await request(app.getHttpServer())
-      .post('/auth/google/callback')
-      .set('X-Forwarded-For', ip)
-      .send({ accessToken: 'test-token', applicationCode: 'app_aim' })
-      .expect(201);
-    expect(auth.googleCallback).toHaveBeenLastCalledWith(
-      'test-token',
-      'app_aim',
-      expect.objectContaining({ ip })
-    );
+      await request(app.getHttpServer())
+        .post('/auth/google/callback')
+        .set(header, ip)
+        .send({ accessToken: 'test-token', applicationCode: 'app_aim' })
+        .expect(201);
+      expect(auth.googleCallback).toHaveBeenLastCalledWith(
+        'test-token',
+        'app_aim',
+        expect.objectContaining({ ip })
+      );
 
-    await request(app.getHttpServer()).get('/audit').set('X-Forwarded-For', ip).expect(200);
-    expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
-    expect(access.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
+      await request(app.getHttpServer()).get('/audit').set(header, ip).expect(200);
+      expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
+      expect(access.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
 
-    await request(app.getHttpServer()).get('/protected').set('X-Forwarded-For', ip).expect(401);
-    expect(events.recordUnknown).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
-  });
+      await request(app.getHttpServer()).get('/protected').set(header, ip).expect(401);
+      expect(events.recordUnknown).toHaveBeenLastCalledWith(expect.objectContaining({ ip }));
+    }
+  );
 
   it('ignores a forged forwarding header in direct mode', async () => {
     await start('direct');
     await request(app.getHttpServer())
       .get('/audit')
       .set('X-Forwarded-For', '203.0.113.25')
+      .set('X-Vercel-Forwarded-For', '203.0.113.26')
       .expect(200);
     expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: '127.0.0.1' }));
     expect(access.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: '127.0.0.1' }));
+  });
+
+  it('prefers the Vercel header when another proxy overwrites X-Forwarded-For', async () => {
+    await start('vercel');
+    await request(app.getHttpServer())
+      .get('/audit')
+      .set('X-Forwarded-For', '127.0.0.1')
+      .set('X-Vercel-Forwarded-For', '203.0.113.25')
+      .expect(200);
+    expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: '203.0.113.25' }));
+    expect(access.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: '203.0.113.25' }));
+    expect(warn).toHaveBeenCalledWith('[CLIENT_IP_HEADER_MISMATCH] source=vercel');
   });
 
   it.each([
@@ -155,7 +174,7 @@ describe('Client IP propagation over HTTP', () => {
     expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: expected }));
   });
 
-  it.each(['invalid', '203.0.113.1, 203.0.113.2', ''])(
+  it.each(['invalid', '203.0.113.1, 203.0.113.2', '', '127.0.0.1', '::1', '::ffff:7f00:1'])(
     'does not fall back to the proxy IP for an invalid Vercel header',
     async (header) => {
       await start('vercel');
@@ -164,7 +183,9 @@ describe('Client IP propagation over HTTP', () => {
       await call.expect(200);
       expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: undefined }));
       expect(access.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: undefined }));
-      expect(warn).toHaveBeenCalledWith('[CLIENT_IP_UNAVAILABLE] source=vercel');
+      expect(warn).toHaveBeenCalledWith(
+        '[CLIENT_IP_UNAVAILABLE] source=vercel header=x-forwarded-for'
+      );
 
       const login = request(app.getHttpServer())
         .post('/auth/login')
@@ -179,6 +200,22 @@ describe('Client IP propagation over HTTP', () => {
       if (header) denied.set('X-Forwarded-For', header);
       await denied.expect(401);
       expect(events.recordUnknown).toHaveBeenLastCalledWith(expect.objectContaining({ ip: null }));
+    }
+  );
+
+  it.each(['invalid', '127.0.0.1', '203.0.113.1, 203.0.113.2'])(
+    'does not use a secondary header when the Vercel header is invalid',
+    async (header) => {
+      await start('vercel');
+      await request(app.getHttpServer())
+        .get('/audit')
+        .set('X-Vercel-Forwarded-For', header)
+        .set('X-Forwarded-For', '203.0.113.25')
+        .expect(200);
+      expect(audit.save).toHaveBeenLastCalledWith(expect.objectContaining({ ip: undefined }));
+      expect(warn).toHaveBeenCalledWith(
+        '[CLIENT_IP_UNAVAILABLE] source=vercel header=x-vercel-forwarded-for'
+      );
     }
   );
 

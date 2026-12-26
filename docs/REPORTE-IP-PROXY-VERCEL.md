@@ -5,16 +5,17 @@
 Las capturas muestran registros recientes con `127.0.0.1` en
 `security.login_attempts`, `security.user_access_log`, `security.security_events`
 y `security.audit_log`; tambien muestran registros anteriores con otra IP.
-La captura del navegador demuestra donde se sirve el frontend, pero por si
-sola no demuestra la topologia completa entre navegador y backend. No se
-inspecciono el trafico ni la configuracion efectiva del despliegue remoto.
+El usuario confirmo que el backend recibe trafico exclusivamente por Vercel,
+que desplego la version anterior con `CLIENT_IP_SOURCE=vercel` y que sigue
+observando filas nuevas con loopback. No se inspeccionaron los logs, cabeceras
+ni configuracion efectiva del despliegue remoto, por lo que la causa concreta
+de esas filas sigue sin verificarse.
 
-La causa probable en el codigo revisado es que Express, sin `trust proxy`,
-obtiene `request.ip` del socket. Si el proxy interno se conecta desde loopback,
-la aplicacion guarda `127.0.0.1`, no la IP publica del cliente. El middleware
-guardaba esa direccion en el contexto de auditoria y el controlador de
-autenticacion y guard JWT la consultaban por separado. Un mismo proxy podria
-agrupar usuarios distintos en las reglas de fuerza bruta por IP.
+La estrategia historica obtenia el primer elemento de `X-Forwarded-For`.
+Despues se cambio a la IP del socket; sin `trust proxy`, esa IP puede ser la
+del proxy interno. La version posterior permitia optar por la cabecera de
+Vercel pero solo leia `X-Forwarded-For` y aceptaba loopback. Un mismo proxy
+podria agrupar usuarios distintos en las reglas de fuerza bruta por IP.
 
 ## Solucion implementada
 
@@ -30,13 +31,22 @@ La configuracion `CLIENT_IP_SOURCE` admite:
 | Valor | Comportamiento |
 | --- | --- |
 | `direct` | Predeterminado. Usa la IP del socket; ignora cabeceras enviadas por el cliente. |
-| `vercel` | Usa exclusivamente `X-Forwarded-For` cuando es una unica IP valida. Requiere `VERCEL=1`. |
+| `vercel` | Prioriza `X-Vercel-Forwarded-For`; si no existe usa `X-Forwarded-For`. Requiere `VERCEL=1`. |
 
-En modo `vercel`, una cabecera ausente, invalida o con varias direcciones se
-trata como IP desconocida y se registra `CLIENT_IP_UNAVAILABLE`; no se usa el
-loopback del proxy como sustituto. Se normalizan IPv4, IPv6 y IPv4 mapeada.
+Vercel documenta que ambas cabeceras son equivalentes, aunque un proxy
+adicional puede sobrescribir `X-Forwarded-For`. El encabezado elegido debe
+contener una sola IP valida. Si el encabezado especifico de Vercel existe pero
+es invalido no se sustituye por el otro. Si falta, es invalido, contiene
+varias direcciones, o indica loopback o direccion no especificada, se trata
+como IP desconocida y se registra `CLIENT_IP_UNAVAILABLE` con el nombre de la
+cabecera, sin su valor. Sin IP no se ejecuta el criterio de fuerza bruta por
+IP para ese intento; la deteccion por identidad disponible continua.
+Se normalizan IPv4, IPv6 y IPv4 mapeada.
 Configuraciones invalidas fallan al iniciar. No se activa globalmente
 `trust proxy`, por lo que tampoco se cambia el tratamiento de host o protocolo.
+Al iniciar se informa `CLIENT_IP_CONFIG` con la fuente activa; si las dos
+cabeceras validas difieren se informa `CLIENT_IP_HEADER_MISMATCH`. Estos mensajes
+no incluyen valores de cabeceras ni direcciones.
 
 **La variable `VERCEL=1` no autentica por si sola una solicitud.** El modo
 `vercel` es seguro solo si todas las peticiones alcanzan ese backend mediante
@@ -57,29 +67,44 @@ No se confia en una cabecera recibida del frontend como prueba de su origen.
 3. Configurar `CLIENT_IP_SOURCE=vercel` exclusivamente en el entorno del
    backend verificado. Un cambio de variables requiere un nuevo despliegue.
    Dejar `direct` para instalaciones sin ese perimetro.
-4. Tras el despliegue autorizado, ejecutar desde una red controlada un login
+4. Desplegar la version con la seleccion de cabeceras actualizada solo tras
+   autorizacion. Comprobar en logs `CLIENT_IP_CONFIG source=vercel` del
+   despliegue efectivo que recibe las solicitudes.
+5. Tras el despliegue autorizado, ejecutar desde una red controlada un login
    correcto y uno fallido con DTO valido; generar tambien un rechazo JWT y una
    accion auditada. Comparar, mediante acceso administrativo, las filas nuevas
    con la IP publica observada desde esa misma red. `user_access_log` solo se
    genera en rutas cubiertas por el interceptor correspondiente.
-5. Probar desde fuera una cabecera `X-Forwarded-For` falsificada: comprobar
-   que Vercel la sustituye y no se persiste el valor enviado por el cliente.
+6. Probar desde fuera ambas cabeceras falsificadas por separado: comprobar
+   que Vercel las sustituye y no se persiste el valor enviado por el cliente.
    Probar adicionalmente IP ausente o formato ambiguo en un entorno aislado.
-6. Monitorizar `CLIENT_IP_UNAVAILABLE` y las alertas por IP; no asumir que
+7. Monitorizar `CLIENT_IP_UNAVAILABLE`, `CLIENT_IP_HEADER_MISMATCH` y las
+   alertas por IP; no asumir que
    una misma IP identifica a una persona, pues puede existir NAT o VPN.
 
+Si aparece `CLIENT_IP_UNAVAILABLE`, la cabecera elegida no proporciona una IP
+util y la columna quedara nula. Si el modo es `direct`, revisar el despliegue
+activo y el alcance de la variable. Si ambas cabeceras contienen la direccion
+de un intermediario, cambiar entre ellas no recupera la IP del navegador:
+hay que identificar la ruta completa, incluidos rewrites o llamadas del
+servidor del frontend al backend. No registrar cabeceras completas, tokens ni
+crear endpoints publicos de diagnostico. La solucion no esta confirmada en
+produccion y requiere estas comprobaciones despues de desplegar.
+
 No se modifica el historico: las direcciones reales de registros anteriores
-no pueden reconstruirse a partir de `127.0.0.1`. No se prepararon migraciones,
-no se cambiaron variables remotas y no se ejecuto ningun despliegue.
+no pueden reconstruirse a partir de `127.0.0.1`. En esta revision no se
+prepararon migraciones, no se cambiaron variables remotas y no se desplego
+la version actualizada.
 
 ## Pruebas y limites
 
 - Compilacion: `npm run build`, correcta.
-- Jest sobre `common`, autenticacion, auditoria, monitoreo y sesiones:
-  26 suites y 209 pruebas aprobadas; una suite y cuatro pruebas omitidas.
+- Pruebas de `common`, autenticacion, auditoria, monitoreo y sesiones:
+  26 suites y 217 pruebas aprobadas; una suite y cuatro pruebas omitidas.
 - Las pruebas HTTP locales simulan la cabecera de Vercel, comprueban
   propagacion a login/OAuth, auditoria, acceso y rechazo JWT, y verifican
-  `direct`, IP ausente/ambigua, IPv4/IPv6 y configuracion invalida.
+  `direct`, prioridad y desacuerdo de cabeceras, loopback, IP ausente/ambigua,
+  IPv4/IPv6 y configuracion invalida.
 - El test de autenticacion verifica la IP propagada al registro de intento y
   a la sesion. Los repositorios de las pruebas HTTP son simulados; no prueban
   el perimetro de Vercel ni persistencia real en produccion.
