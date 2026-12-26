@@ -69,6 +69,9 @@ export class MonitoringHealthCatalogTypeSummaryDto {
   @ApiProperty()
   type!: string;
 
+  @ApiProperty({ description: 'Total de registros del catálogo, incluidos activos e inactivos.' })
+  total!: number;
+
   @ApiProperty()
   inactive!: number;
 

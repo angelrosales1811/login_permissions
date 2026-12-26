@@ -40,6 +40,11 @@ Devuelve `catalogs_total`, conteos por tipo y aplicación (incluido
   diagnóstico RBAC: roles sin permisos efectivos, módulos sin recursos,
   recursos sin permisos efectivos y menús sin elementos o roles efectivos.
   No se declara huérfano un catálogo sin regla de asignación obligatoria.
+  En `catalogs_by_type`, `total` cuenta todos los registros del tipo, activos e
+  inactivos, según el filtro de aplicación e incluyendo registros globales. Sin
+  filtro cuenta todas las aplicaciones. `inactive` y `orphaned` cuentan
+  incidencias; un registro puede tener más de una incidencia. `catalogs_total`
+  y `catalogs_by_application.total` siguen contando incidencias, no registros.
 - Relaciones: se consulta el estado propio de `user_roles`, `role_modules`,
   `module_resources`, `role_permissions`, `role_menus` y `menu_menu_items`.
   `role_permissions` expone sus tres extremos.
@@ -63,7 +68,7 @@ Ejemplo:
   "limit": 25,
   "catalogs_total": 1,
   "catalogs_by_type": [
-    { "type": "roles", "inactive": 0, "orphaned": 1 }
+    { "type": "roles", "total": 3, "inactive": 0, "orphaned": 1 }
   ],
   "catalogs_by_application": [
     {

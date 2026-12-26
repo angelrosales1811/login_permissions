@@ -23,6 +23,7 @@ type UserIssueRaw = MonitoringHealthUserIssueDto;
 
 interface CatalogSummaryRaw {
   type: string;
+  total: number | string;
   inactive: number | string;
   orphaned: number | string;
 }
@@ -103,16 +104,23 @@ export class MonitoringHealthService {
           WHERE orphan.type <> 'usersWithoutRoles'
             AND ($1::uuid IS NULL OR orphan.application_id IS NULL OR orphan.application_id = $1)
         ),
+        catalog_totals AS (
+          SELECT type, COUNT(*)::int AS total
+          FROM catalog_records
+          WHERE $1::uuid IS NULL OR application_id IS NULL OR application_id = $1
+          GROUP BY type
+        ),
         summary AS (
-          SELECT types.type,
+          SELECT types.type, COALESCE(totals.total, 0)::int AS total,
             COUNT(issues.id) FILTER (WHERE issues.reason = 'INACTIVE')::int AS inactive,
             COUNT(issues.id) FILTER (WHERE issues.reason <> 'INACTIVE')::int AS orphaned
           FROM (VALUES
             ('applications'), ('roles'), ('modules'), ('resources'), ('permissions'),
             ('menus'), ('menu_items')
           ) AS types(type)
+          LEFT JOIN catalog_totals totals ON totals.type = types.type
           LEFT JOIN catalog_issues issues ON issues.type = types.type
-          GROUP BY types.type
+          GROUP BY types.type, totals.total
         ),
         application_summary AS (
           SELECT application_id, COUNT(*)::int AS total,
@@ -124,7 +132,7 @@ export class MonitoringHealthService {
         SELECT
           COALESCE((SELECT SUM(inactive + orphaned)::int FROM summary), 0)::int AS total,
           COALESCE((SELECT jsonb_agg(jsonb_build_object(
-            'type', type, 'inactive', inactive, 'orphaned', orphaned
+            'type', type, 'total', total, 'inactive', inactive, 'orphaned', orphaned
           ) ORDER BY type) FROM summary), '[]'::jsonb) AS summary,
           COALESCE((SELECT jsonb_agg(jsonb_build_object(
             'application_id', application_id, 'total', total,
@@ -302,6 +310,7 @@ export class MonitoringHealthService {
       catalogs_total: Number(catalog.total),
       catalogs_by_type: (catalog.summary ?? []).map((item) => ({
         type: item.type,
+        total: Number(item.total),
         inactive: Number(item.inactive),
         orphaned: Number(item.orphaned),
       })),
