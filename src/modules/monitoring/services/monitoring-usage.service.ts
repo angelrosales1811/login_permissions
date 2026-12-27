@@ -10,6 +10,7 @@ import {
   MonitoringUsageSeriesResponseDto,
   MonitoringUsageResponseDto,
   MonitoringUsageUserResponseDto,
+  MonitoringUsageApiActivityResponseDto,
 } from '../dto/monitoring-usage.dto';
 import {
   getMonitoringAnalyticsRange,
@@ -49,6 +50,19 @@ interface RawSeriesPoint {
   period_start: Date | string;
   period_end: Date | string;
   session_count: number | string;
+}
+
+interface RawApiActivity {
+  last_processed_at: Date | string | null;
+  initial_reconciliation_complete: boolean;
+  forward_caught_up: boolean;
+  total_items: number | string;
+  items: Array<{
+    application_id: string | null;
+    resource: string;
+    request_count: number | string;
+    last_used_at: string;
+  }>;
 }
 
 const CATEGORIES = [
@@ -94,15 +108,17 @@ export class MonitoringUsageService {
       startDate: range.start.toISOString(),
       endDate: range.endExclusive.toISOString(),
     });
-    const [topUsers, topCatalogs, sessionSeries] = await Promise.all([
+    const [topUsers, topCatalogs, sessionSeries, apiActivity] = await Promise.all([
       this.getTopUsers(boundedQuery),
       this.getTopUsedCatalogs(boundedQuery),
       this.getSessionSeries(boundedQuery),
+      this.getApiActivity(boundedQuery),
     ]);
     return {
       top_users: topUsers,
       top_catalogs: topCatalogs,
       session_series: sessionSeries,
+      api_activity: apiActivity,
     };
   }
 
@@ -181,66 +197,76 @@ export class MonitoringUsageService {
   ): Promise<MonitoringUsageCatalogsResponseDto> {
     const range = getMonitoringAnalyticsRange(query);
     const rows = await this.dataSource.query<RawCatalogItem[]>(
-      `WITH access_logs AS (
-        SELECT DISTINCT access.id AS log_id, found.captures[1]::uuid AS catalog_id,
-          access.created_at
-        FROM security.user_access_log access
-        CROSS JOIN LATERAL regexp_matches(
-          split_part(COALESCE(access.endpoint, ''), '?', 1),
-          '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})',
-          'g'
-        ) AS found(captures)
-        WHERE access.action = 'ACCESS'
-          AND access.created_at >= $1 AND access.created_at < $2
-          AND COALESCE(access.endpoint, '') NOT LIKE '%/monitoring/%'
-          AND ($3::uuid IS NULL OR access.application_id IS NULL
-            OR access.application_id::text = $3::text)
+      `WITH bounds AS (
+        SELECT $1::timestamptz AS start_at, $2::timestamptz AS end_at,
+          CASE WHEN $1::timestamptz = date_trunc('hour', $1::timestamptz, 'UTC')
+            THEN $1::timestamptz
+            ELSE date_trunc('hour', $1::timestamptz, 'UTC') + interval '1 hour'
+          END AS full_start,
+          date_trunc('hour', $2::timestamptz, 'UTC') AS full_end
+      ),
+      access_logs AS (
+        SELECT summary.catalog_id, summary.request_count, summary.last_used_at AS created_at
+        FROM security.monitoring_usage_catalog_hourly summary CROSS JOIN bounds
+        WHERE summary.bucket_start >= bounds.full_start AND summary.bucket_start < bounds.full_end
+          AND ($3::uuid IS NULL OR summary.application_id IS NULL OR summary.application_id = $3)
+        UNION ALL
+        SELECT catalog_id, 1::bigint, event.created_at
+        FROM security.monitoring_usage_events event
+        CROSS JOIN bounds
+        CROSS JOIN LATERAL (VALUES
+          (bounds.start_at, LEAST(bounds.full_start, bounds.end_at)),
+          (GREATEST(bounds.full_start, bounds.full_end, bounds.start_at), bounds.end_at)
+        ) AS edge(start_at, end_at)
+        CROSS JOIN LATERAL unnest(event.catalog_ids) AS catalog_id
+        WHERE event.created_at >= edge.start_at AND event.created_at < edge.end_at
+          AND ($3::uuid IS NULL OR event.application_id IS NULL OR event.application_id = $3)
       ),
       catalog_usage AS (
         SELECT 'applications'::text AS category, item.id, item.name::text AS external_name,
           item.code::text AS internal_name, item.id AS application_id,
-          COUNT(log.log_id)::int AS usage_count, MAX(log.created_at) AS last_used_at
+          COALESCE(SUM(log.request_count), 0)::bigint AS usage_count, MAX(log.created_at) AS last_used_at
         FROM public.applications item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.id = $3
         GROUP BY item.id
         UNION ALL
         SELECT 'roles', item.id, item.external_name::text, item.internal_name::text,
-          item.application_id, COUNT(log.log_id)::int, MAX(log.created_at)
+          item.application_id, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.roles item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.application_id = $3
         GROUP BY item.id
         UNION ALL
         SELECT 'modules', item.id, item.external_name::text, item.internal_name::text,
-          item.application_id, COUNT(log.log_id)::int, MAX(log.created_at)
+          item.application_id, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.modules item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.application_id = $3
         GROUP BY item.id
         UNION ALL
         SELECT 'resources', item.id, item.external_name::text, item.internal_name::text,
-          item.application_id, COUNT(log.log_id)::int, MAX(log.created_at)
+          item.application_id, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.resources item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.application_id = $3
         GROUP BY item.id
         UNION ALL
         SELECT 'permissions', item.id, item.external_name::text, item.internal_name::text,
-          NULL::uuid, COUNT(log.log_id)::int, MAX(log.created_at)
+          NULL::uuid, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.permissions item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         GROUP BY item.id
         UNION ALL
         SELECT 'menus', item.id, item.external_name::text, item.internal_name::text,
-          item.application_id, COUNT(log.log_id)::int, MAX(log.created_at)
+          item.application_id, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.menus item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.application_id = $3
         GROUP BY item.id
         UNION ALL
         SELECT 'menu_items', item.id, item.external_name::text, item.internal_name::text,
-          item.application_id, COUNT(log.log_id)::int, MAX(log.created_at)
+          item.application_id, COALESCE(SUM(log.request_count), 0)::bigint, MAX(log.created_at)
         FROM public.menu_items item
         LEFT JOIN access_logs log ON log.catalog_id = item.id
         WHERE $3::uuid IS NULL OR item.application_id = $3
@@ -287,7 +313,83 @@ export class MonitoringUsageService {
       generated_at: new Date().toISOString(),
       period_start: range.start.toISOString(),
       period_end: range.endExclusive.toISOString(),
+      coverage:
+        'Solo eventos procesados; revise last_processed_at, initial_reconciliation_complete y forward_caught_up en api_activity. Pueden existir eventos tardíos.',
       categories,
+    };
+  }
+
+  async getApiActivity(
+    query: MonitoringAnalyticsQueryDto
+  ): Promise<MonitoringUsageApiActivityResponseDto> {
+    const range = getMonitoringAnalyticsRange(query);
+    const rows = await this.dataSource.query<RawApiActivity[]>(
+      `WITH bounds AS (
+        SELECT $1::timestamptz AS start_at, $2::timestamptz AS end_at,
+          CASE WHEN $1::timestamptz = date_trunc('hour', $1::timestamptz, 'UTC')
+            THEN $1::timestamptz
+            ELSE date_trunc('hour', $1::timestamptz, 'UTC') + interval '1 hour'
+          END AS full_start,
+          date_trunc('hour', $2::timestamptz, 'UTC') AS full_end
+      ),
+      activity AS (
+        SELECT summary.application_id, summary.resource_key, summary.request_count, summary.last_used_at
+        FROM security.monitoring_usage_resource_hourly summary CROSS JOIN bounds
+        WHERE summary.bucket_start >= bounds.full_start AND summary.bucket_start < bounds.full_end
+          AND ($3::uuid IS NULL OR summary.application_id IS NULL OR summary.application_id = $3)
+        UNION ALL
+        SELECT event.application_id, event.resource_key, 1::bigint, event.created_at
+        FROM security.monitoring_usage_events event CROSS JOIN bounds
+        CROSS JOIN LATERAL (VALUES
+          (bounds.start_at, LEAST(bounds.full_start, bounds.end_at)),
+          (GREATEST(bounds.full_start, bounds.full_end, bounds.start_at), bounds.end_at)
+        ) AS edge(start_at, end_at)
+        WHERE event.created_at >= edge.start_at AND event.created_at < edge.end_at
+          AND ($3::uuid IS NULL OR event.application_id IS NULL OR event.application_id = $3)
+      ),
+      grouped AS (
+        SELECT application_id, resource_key AS resource, SUM(request_count)::bigint AS request_count,
+          MAX(last_used_at) AS last_used_at
+        FROM activity
+        GROUP BY application_id, resource_key
+      ),
+      page AS (
+        SELECT * FROM grouped ORDER BY request_count DESC, resource, application_id NULLS LAST
+        LIMIT $4 OFFSET $5
+      )
+      SELECT state.last_processed_at, state.initial_reconciliation_complete,
+        state.forward_cursor >= COALESCE((SELECT MAX(id) FROM security.user_access_log), 0)
+          AS forward_caught_up,
+        (SELECT COUNT(*) FROM grouped) AS total_items,
+        COALESCE((SELECT jsonb_agg(to_jsonb(page)) FROM page), '[]'::jsonb) AS items
+      FROM security.monitoring_usage_processor state WHERE state.singleton`,
+      [
+        range.start,
+        range.endExclusive,
+        query.application_id ?? null,
+        query.limit,
+        (query.page - 1) * query.limit,
+      ]
+    );
+    const result = rows[0];
+    if (!result) throw new Error('No existe el estado del procesador de uso de monitoreo');
+    return {
+      metric:
+        'Solicitudes ACCESS auditadas clasificadas por ruta y método; no son visitas ni clics. Monitoring incluye llamadas automáticas.',
+      period_start: range.start.toISOString(),
+      period_end: range.endExclusive.toISOString(),
+      last_processed_at: formatTimestamp(result.last_processed_at),
+      initial_reconciliation_complete: result.initial_reconciliation_complete,
+      forward_caught_up: result.forward_caught_up,
+      page: query.page,
+      limit: query.limit,
+      total_items: Number(result.total_items),
+      items: result.items.map((item) => ({
+        application_id: item.application_id,
+        resource: item.resource,
+        request_count: Number(item.request_count),
+        last_used_at: new Date(item.last_used_at).toISOString(),
+      })),
     };
   }
 

@@ -83,7 +83,7 @@ export class MonitoringController {
   @ApiOperation({
     summary: 'Consultar uso, usuarios activos y tendencia de sesiones',
     description:
-      'Incluye usuarios ordenados por sesiones, uso auditado de catálogos y serie horaria/diaria/semanal. IPs agregadas a prefijos de red. El uso de catálogos requiere el ID en la ruta auditada.',
+      'Incluye sesiones, la métrica histórica de IDs en rutas y actividad API por recurso. Los accesos se procesan por lotes; no representan clics ni visitas.',
   })
   @ApiBadRequestResponse({ description: 'Fechas, período, filtros o paginación inválidos.' })
   @ApiResponse({ status: 200, type: MonitoringUsageResponseDto })

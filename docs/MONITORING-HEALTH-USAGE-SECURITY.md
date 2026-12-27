@@ -131,7 +131,7 @@ para cada entidad.
 
 ## Usage
 
-Integra tres secciones:
+Integra cuatro secciones:
 
 - `top_users`: ranking por filas de `public.user_sessions` con `login_at` en el
   intervalo y perfil relacionado; devuelve `session_count` y
@@ -141,13 +141,87 @@ Integra tres secciones:
 - `top_catalogs`: cada categoría usa únicamente solicitudes `ACCESS` registradas
   en `security.user_access_log` cuya ruta contiene el ID del elemento. La fuente
   no almacena el status HTTP. Esto no interpreta asignaciones RBAC como uso.
-  `NO_USAGE_DATA` y `items: []` indican que no hay telemetría por elemento en el
-  intervalo; no se inventa un conteo.
+  `NO_USAGE_DATA` y `items: []` indican que no hay coincidencias **procesadas**
+  para ese elemento en el intervalo; no demuestran ausencia de actividad.
+  La nueva propiedad `coverage` recuerda consultar el estado del procesamiento.
 - `session_series`: cuenta sesiones creadas por `login_at`. Usa hora local en
   intervalos locales de hasta 24 horas, día local hasta 27 días y semanas
   domingo-sábado para períodos mayores. Incluye intervalos parciales de inicio y
   fin, ceros y límites UTC `[period_start, period_end)`. La selección horaria
   conserva días locales completos en cambios históricos de horario.
+- `api_activity`: solicitudes auditadas `ACCESS` agrupadas por aplicación y
+  funcionalidad API. Las reglas explícitas de ruta y método están en la función
+  de base de datos `security.monitoring_usage_resource`; el resto aparece como
+  `unclassified`. `monitoring` se informa por separado e incluye consultas
+  automáticas: no se pueden distinguir de las manuales con los datos actuales.
+  Ningún recurso se atribuye a un menú específico. Esta métrica **no mide clics,
+  visitas ni aperturas**, ni contiene estado HTTP. Un `application_id: null`
+  significa aplicación no atribuida; al filtrar una aplicación se conservan
+  también esos eventos, igual que en la métrica histórica.
+
+`api_activity.items` se pagina por grupos `(application_id, resource)` con
+`page` y `limit`; `total_items` es el total de grupos, no de solicitudes. Las
+filas se ordenan por cantidad descendente, recurso y aplicación. Los campos
+`last_processed_at`, `initial_reconciliation_complete` y `forward_caught_up`
+se aplican tanto a `api_activity` como a `top_catalogs`: una marca nula indica
+que el trabajo aún no ha corrido; `false` indica conciliación inicial pendiente
+o que el cursor principal no ha alcanzado el último ID visible, respectivamente.
+Incluso con ambos en `true`, una transacción tardía puede quedar pendiente hasta
+el siguiente recorrido de conciliación. Verificar también la antigüedad de
+`last_processed_at`; no existe garantía de retraso máximo si hay fallos o cola.
+
+### Procesamiento y despliegue de Usage
+
+- Habilitar `pg_cron` antes de aplicar la migración y aplicarla antes de
+  desplegar la versión de la API. La migración comprueba que la extensión
+  exista, pero no la crea ni modifica sus permisos. El rol que aplique la
+  migración también debe poder programar un job en Supabase.
+  El trabajo `monitoring-usage-preaggregation` corre cada minuto como el rol
+  que lo programa; no depende de instancias de Vercel. No se ha aplicado a
+  producción como parte de este cambio.
+- El job procesa hasta 1.000 IDs nuevos y revisa hasta 1.000 IDs históricos por
+  ejecución. Ambos recorridos avanzan por la llave primaria existente del log;
+  el segundo se repite y detecta inserciones con ID menor que llegaron tarde.
+  La inserción de IDs procesados y el incremento de resúmenes ocurren en la
+  misma transacción; repetir lotes no duplica conteos. Un bloqueo transaccional
+  evita trabajos simultáneos. El primer procesamiento y la conciliación pueden
+  tardar mucho más de un minuto; revisar los indicadores y el historial de
+  `cron.job_run_details` ante retrasos o errores.
+- Los datos normalizados y los acumulados horarios están en `security`; no
+  guardan IP, usuario, agente ni URL. Sus privilegios no se conceden a `PUBLIC`,
+  `anon` ni `authenticated`. Si la conexión TypeORM usa un rol distinto del
+  propietario, un administrador debe concederle únicamente `USAGE` en el
+  esquema y `SELECT` sobre `monitoring_usage_events`,
+  `monitoring_usage_catalog_hourly`, `monitoring_usage_resource_hourly` y
+  `monitoring_usage_processor`; el trabajo requiere sus propios privilegios de
+  escritura y ejecución. El endpoint conserva sus guards y permisos existentes.
+- Para horas UTC completas se suman los acumulados; los dos extremos parciales
+  se leen de eventos normalizados, sin escanear el historial de URLs ni aplicar
+  expresiones regulares en cada reporte. Se mantienen los límites precisos
+  `[inicio, fin)` y el cálculo de fechas de Ciudad de México existente.
+- El procesamiento supone un log de accesos inmutable: actualizaciones o
+  borrados de filas ya procesadas no modifican automáticamente los resúmenes.
+  Para reconstruirlos, un operador autorizado puede ejecutar en una transacción
+  el bloqueo `pg_advisory_xact_lock(18273645, 20261227)`, vaciar solo las tres
+  tablas `monitoring_usage_events`, `monitoring_usage_catalog_hourly` y
+  `monitoring_usage_resource_hourly`, y restablecer a cero ambos cursores,
+  `initial_reconciliation_complete = false` y `last_processed_at = null` en
+  `monitoring_usage_processor`. No se borra `user_access_log`. El cron volverá
+  a llenar los resúmenes; durante la reconstrucción las respuestas son parciales.
+  Realizar esta operación en una ventana controlada, con respaldo y supervisión.
+- Antes del cambio, una medición puntual de solo lectura para el período del
+  1 al 26 de diciembre de 2026 mostró un escaneo secuencial de 11.146 filas del
+  log y 314 ms de ejecución para un conteo simplificado con extracción de UUID
+  (`EXPLAIN ANALYZE`, caché caliente). No es una medición completa del endpoint
+  ni una garantía de latencia. Las tablas nuevas llevan índices para sus accesos;
+  no se ha agregado un índice al log original. Después del despliegue y del
+  backfill, comparar planes, buffers, latencia, volumen y costo con rangos y
+  carga representativos antes de realizar ajustes adicionales.
+- La prueba SQL aislada de Usage usa `MONITORING_PGLITE_MODULE` para indicar
+  la ruta de una instalación externa de `@electric-sql/pglite` y
+  `NODE_OPTIONS=--experimental-vm-modules`. Sin esa variable Jest la omite;
+  la prueba verifica el error cuando falta `pg_cron`, pero no instala ni
+  programa el job, que debe verificarse en el entorno de despliegue.
 
 Ejemplo abreviado:
 
@@ -168,6 +242,7 @@ Ejemplo abreviado:
     ]
   },
   "top_catalogs": {
+    "coverage": "Solo eventos procesados; revise el estado en api_activity.",
     "categories": [
       {
         "category": "roles",
@@ -187,6 +262,31 @@ Ejemplo abreviado:
         "period_end": "2026-12-26T20:00:00.000Z",
         "granularity": "hour",
         "session_count": 0
+      }
+    ]
+  },
+  "api_activity": {
+    "metric": "Solicitudes ACCESS auditadas clasificadas por ruta y método; no son visitas ni clics.",
+    "period_start": "2026-12-26T06:00:00.000Z",
+    "period_end": "2026-12-27T06:00:00.000Z",
+    "last_processed_at": "2026-12-27T06:01:00.000Z",
+    "initial_reconciliation_complete": true,
+    "forward_caught_up": true,
+    "page": 1,
+    "limit": 25,
+    "total_items": 2,
+    "items": [
+      {
+        "application_id": "10000000-0000-4000-8000-000000000001",
+        "resource": "monitoring",
+        "request_count": 40,
+        "last_used_at": "2026-12-26T21:30:00.000Z"
+      },
+      {
+        "application_id": null,
+        "resource": "unclassified",
+        "request_count": 2,
+        "last_used_at": "2026-12-26T20:00:00.000Z"
       }
     ]
   }

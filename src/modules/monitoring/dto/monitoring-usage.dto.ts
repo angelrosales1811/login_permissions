@@ -98,6 +98,11 @@ export class MonitoringUsageCatalogsResponseDto {
   @ApiProperty({ type: String, format: 'date-time' })
   period_end!: string;
 
+  @ApiProperty({
+    description: 'Los conteos incluyen únicamente eventos ya procesados por el lote.',
+  })
+  coverage!: string;
+
   @ApiProperty({ type: [MonitoringUsageCatalogCategoryDto] })
   categories!: MonitoringUsageCatalogCategoryDto[];
 }
@@ -133,6 +138,59 @@ export class MonitoringUsageSeriesResponseDto {
   items!: MonitoringUsageSeriesPointDto[];
 }
 
+export class MonitoringUsageApiActivityItemDto {
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description: 'Null indica aplicación no atribuida.',
+  })
+  application_id!: string | null;
+
+  @ApiProperty({ description: 'Recurso API; monitoring y unclassified se presentan por separado.' })
+  resource!: string;
+
+  @ApiProperty()
+  request_count!: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  last_used_at!: string;
+}
+
+export class MonitoringUsageApiActivityResponseDto {
+  @ApiProperty()
+  metric!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  period_start!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  period_end!: string;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  last_processed_at!: string | null;
+
+  @ApiProperty({
+    description:
+      'El primer recorrido de conciliación terminó; no garantiza ausencia de eventos tardíos.',
+  })
+  initial_reconciliation_complete!: boolean;
+
+  @ApiProperty({ description: 'El cursor principal alcanzó el ID máximo visible al consultar.' })
+  forward_caught_up!: boolean;
+
+  @ApiProperty()
+  page!: number;
+
+  @ApiProperty()
+  limit!: number;
+
+  @ApiProperty()
+  total_items!: number;
+
+  @ApiProperty({ type: [MonitoringUsageApiActivityItemDto] })
+  items!: MonitoringUsageApiActivityItemDto[];
+}
+
 export class MonitoringUsageResponseDto {
   @ApiProperty({ type: MonitoringUsageUserResponseDto })
   top_users!: MonitoringUsageUserResponseDto;
@@ -142,4 +200,7 @@ export class MonitoringUsageResponseDto {
 
   @ApiProperty({ type: MonitoringUsageSeriesResponseDto })
   session_series!: MonitoringUsageSeriesResponseDto;
+
+  @ApiProperty({ type: MonitoringUsageApiActivityResponseDto })
+  api_activity!: MonitoringUsageApiActivityResponseDto;
 }
