@@ -45,6 +45,10 @@ interface HealthRaw<T> {
   without_sessions?: number | string;
 }
 
+interface UserHealthRaw extends HealthRaw<UserIssueRaw> {
+  total_user: number | string;
+}
+
 @Injectable()
 export class MonitoringHealthService {
   constructor(private readonly dataSource: DataSource) {}
@@ -242,13 +246,24 @@ export class MonitoringHealthService {
           ) page_rows), '[]'::jsonb) AS items`,
         [applicationId, limit, offset]
       ),
-      this.dataSource.query<HealthRaw<UserIssueRaw>[]>(
-        `WITH user_issues AS (
+      this.dataSource.query<UserHealthRaw[]>(
+        `WITH scoped_users AS (
+          SELECT profile.id, profile.full_name, profile.active
+          FROM public.user_profiles profile
+          WHERE EXISTS (
+            SELECT 1
+            FROM public.user_roles user_role
+            JOIN public.roles role ON role.id = user_role.role_id
+            WHERE user_role.user_id = profile.id
+              AND ($3::uuid IS NULL OR role.application_id = $3)
+          )
+        ),
+        user_issues AS (
           SELECT profile.id AS user_id, NULLIF(profile.full_name, '') AS display_name,
             'WITHOUT_ROLES'::text AS type,
             'No tiene asignaciones vigentes a roles activos.'::text AS reason,
             profile.active
-          FROM public.user_profiles profile
+          FROM scoped_users profile
           WHERE NOT EXISTS (
               SELECT 1
               FROM public.user_roles user_role
@@ -261,14 +276,14 @@ export class MonitoringHealthService {
           SELECT profile.id, NULLIF(profile.full_name, ''), 'INACTIVE_PROFILE',
             'El perfil está inactivo; esto no demuestra un bloqueo de autenticación.',
             profile.active
-          FROM public.user_profiles profile
+          FROM scoped_users profile
           WHERE profile.active IS FALSE
 
           UNION ALL
           SELECT profile.id, NULLIF(profile.full_name, ''), 'WITHOUT_SESSIONS',
             'No se creó ninguna sesión en el período solicitado.',
             profile.active
-          FROM public.user_profiles profile
+          FROM scoped_users profile
           WHERE NOT EXISTS (
               SELECT 1 FROM public.user_sessions user_session
               WHERE user_session.user_id = profile.id
@@ -285,6 +300,7 @@ export class MonitoringHealthService {
         )
         SELECT
           (SELECT COUNT(*)::int FROM user_issues) AS total,
+          (SELECT COUNT(*)::int FROM scoped_users) AS total_user,
           (SELECT without_roles FROM summary) AS without_roles,
           (SELECT inactive_users FROM summary) AS inactive_users,
           (SELECT without_sessions FROM summary) AS without_sessions,
@@ -323,6 +339,7 @@ export class MonitoringHealthService {
       catalog_issues: catalog.items,
       relations_total: relationRows.length === 0 ? 0 : Number(relationRows[0].total),
       inactive_relations: relationRows[0]?.items ?? [],
+      total_user: Number(users.total_user),
       users_without_roles_total: Number(users.without_roles),
       inactive_users_total: Number(users.inactive_users),
       users_without_sessions_total: Number(users.without_sessions),

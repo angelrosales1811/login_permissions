@@ -130,6 +130,11 @@ export class MonitoringHealthResponseDto {
   @ApiProperty({ type: [MonitoringHealthRelationIssueDto] })
   inactive_relations!: MonitoringHealthRelationIssueDto[];
 
+  @ApiProperty({
+    description: 'Usuarios únicos relacionados con un rol de la aplicación solicitada.',
+  })
+  total_user!: number;
+
   @ApiProperty()
   users_without_roles_total!: number;
 

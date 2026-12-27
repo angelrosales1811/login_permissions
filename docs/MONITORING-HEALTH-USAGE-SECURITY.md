@@ -52,6 +52,13 @@ Devuelve `catalogs_total`, conteos por tipo y aplicación (incluido
   activos. `WITHOUT_SESSIONS` significa que no hay una fila de sesión con
   `login_at` en el intervalo (no mide actividad API). Los perfiles inactivos
   también pueden aparecer en las listas de usuarios sin rol o sesión.
+- `total_user` cuenta usuarios únicos con al menos un rol de la aplicación
+  solicitada, independientemente del estado del perfil, la relación o el rol.
+  Sin `application_id`, cuenta usuarios con roles de cualquier aplicación.
+  No depende del período ni de la paginación. Todos los conteos de incidencias
+  de usuario y `user_issues` se limitan a ese mismo conjunto de usuarios.
+  Por ello, `users_without_roles_total` cuenta usuarios sin asignaciones
+  vigentes en ese conjunto, no usuarios sin ninguna asignación.
 - `INACTIVE_PROFILE` describe `user_profiles.active = false`; no afirma que
   Supabase Auth haya bloqueado la cuenta. Los registros incluyen ID y nombres;
   perfiles no exponen correo.
@@ -63,16 +70,22 @@ Ejemplo:
   "generated_at": "2026-12-26T19:30:00.000Z",
   "period_start": "2026-11-26T19:30:00.000Z",
   "period_end": "2026-12-26T19:30:00.000Z",
-  "application_id": null,
+  "application_id": "10000000-0000-4000-8000-000000000001",
   "page": 1,
   "limit": 25,
   "catalogs_total": 1,
   "catalogs_by_type": [
+    { "type": "applications", "total": 1, "inactive": 0, "orphaned": 0 },
+    { "type": "menu_items", "total": 0, "inactive": 0, "orphaned": 0 },
+    { "type": "menus", "total": 0, "inactive": 0, "orphaned": 0 },
+    { "type": "modules", "total": 0, "inactive": 0, "orphaned": 0 },
+    { "type": "permissions", "total": 0, "inactive": 0, "orphaned": 0 },
+    { "type": "resources", "total": 0, "inactive": 0, "orphaned": 0 },
     { "type": "roles", "total": 3, "inactive": 0, "orphaned": 1 }
   ],
   "catalogs_by_application": [
     {
-      "application_id": "00000000-0000-0000-0000-000000000002",
+      "application_id": "10000000-0000-4000-8000-000000000001",
       "total": 1,
       "inactive": 0,
       "orphaned": 1
@@ -83,17 +96,33 @@ Ejemplo:
       "id": "00000000-0000-0000-0000-000000000001",
       "external_name": "Auditor",
       "internal_name": "auditor",
-      "application_id": "00000000-0000-0000-0000-000000000002",
+      "application_id": "10000000-0000-4000-8000-000000000001",
       "type": "roles",
       "reason": "rolesWithoutPermissions"
     }
   ],
   "relations_total": 0,
   "inactive_relations": [],
+  "total_user": 2,
   "users_without_roles_total": 0,
-  "inactive_users_total": 0,
-  "users_without_sessions_total": 0,
-  "user_issues": []
+  "inactive_users_total": 1,
+  "users_without_sessions_total": 1,
+  "user_issues": [
+    {
+      "user_id": "20000000-0000-4000-8000-000000000001",
+      "display_name": "Usuario de ejemplo",
+      "type": "INACTIVE_PROFILE",
+      "reason": "El perfil está inactivo; esto no demuestra un bloqueo de autenticación.",
+      "active": false
+    },
+    {
+      "user_id": "20000000-0000-4000-8000-000000000001",
+      "display_name": "Usuario de ejemplo",
+      "type": "WITHOUT_SESSIONS",
+      "reason": "No se creó ninguna sesión en el período solicitado.",
+      "active": false
+    }
+  ]
 }
 ```
 
