@@ -33,6 +33,22 @@ in the total and once in each corresponding group. The raw document remains
 available at `GET /api/v1/docs/json`. The summary follows the Swagger UI
 light/dark mode switch.
 
+## Menú de la sesión
+
+`GET /api/v1/navigation/my-menu` requiere un JWT válido y devuelve únicamente
+los menús asignados a los roles activos del usuario en la aplicación asociada a
+su sesión. El `applicationCode` se proporciona al iniciar sesión con contraseña
+o Google; el servidor guarda la aplicación en la sesión. El endpoint no usa un
+identificador de aplicación enviado por el cliente y ya no devuelve
+`applicationId` en sus menús. Si la sesión o aplicación no está activa,
+responde 401; si no existen menús autorizados, devuelve `[]`.
+
+El código de aplicación no es un secreto ni acredita el origen del cliente:
+un usuario puede solicitar otra aplicación al iniciar sesión, pero solo verá
+los menús autorizados por sus roles en ella. Para autenticar una aplicación
+cliente se necesita un mecanismo adicional de identidad de cliente; no basta
+con ocultar identificadores ni confiar en `Origin`.
+
 ## User provisioning and lifecycle
 
 Users are provisioned automatically through authentication. On a successful first login, the system creates a `UserProfile`, assigns the `Guest` role, and persists the profile and related access data. Administrative user provisioning is not currently supported.

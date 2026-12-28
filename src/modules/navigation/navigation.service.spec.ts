@@ -15,6 +15,8 @@ import { MenuMenuItem } from './entities/menu-menu-item.entity';
 import { Menu } from './entities/menu.entity';
 import { NavigationService } from './navigation.service';
 import { MenuMenuItemsService } from './menu-menu-items.service';
+import { UserSession } from '../auth/entities/user-session.entity';
+import { FindOperator } from 'typeorm';
 
 describe('NavigationService RoleMenus', () => {
   let service: NavigationService;
@@ -40,6 +42,7 @@ describe('NavigationService RoleMenus', () => {
   };
   const userRoleRepository = { find: jest.fn() };
   const applicationRepository = { findOne: jest.fn() };
+  const sessionRepository = { findOne: jest.fn() };
   const auditLogService = { record: jest.fn() };
   const historyQueryBuilder = {
     where: jest.fn().mockReturnThis(),
@@ -77,6 +80,7 @@ describe('NavigationService RoleMenus', () => {
         { provide: getRepositoryToken(RoleModule), useValue: {} },
         { provide: getRepositoryToken(AuditLog), useValue: auditRepository },
         { provide: getRepositoryToken(Application), useValue: applicationRepository },
+        { provide: getRepositoryToken(UserSession), useValue: sessionRepository },
         {
           provide: MenuMenuItemsService,
           useValue: { assertMenuRemainsVisible: jest.fn() },
@@ -88,6 +92,168 @@ describe('NavigationService RoleMenus', () => {
     }).compile();
 
     service = app.get(NavigationService);
+  });
+
+  it('limits the session menu to active roles and records in the session application', async () => {
+    sessionRepository.findOne.mockResolvedValueOnce({ application_id: 'app-a' });
+    applicationRepository.findOne.mockResolvedValueOnce({ id: 'app-a', active: true });
+    userRoleRepository.find.mockResolvedValueOnce([{ role_id: 'role-a' }, { role_id: 'role-b' }]);
+    roleRepository.find.mockImplementationOnce(({ where }: { where: { applicationId: string } }) =>
+      Promise.resolve(
+        [
+          { id: 'role-a', applicationId: 'app-a' },
+          { id: 'role-b', applicationId: 'app-b' },
+        ].filter((role) => role.applicationId === where.applicationId)
+      )
+    );
+    roleMenuRepository.find.mockImplementationOnce(({ where }) => {
+      expect(where).toMatchObject({ application_id: 'app-a', active: true });
+      expect(where.role_id).toMatchObject({ value: ['role-a'] });
+      return Promise.resolve([
+        { role_id: 'role-a', menu_id: 'menu-a', application_id: 'app-a', active: true },
+      ]);
+    });
+    menuRepository.find.mockImplementationOnce((query: unknown) => {
+      expect(query).toMatchObject({ where: { applicationId: 'app-a' } });
+      return Promise.resolve([
+        { id: 'menu-a', applicationId: 'app-a', externalName: 'Inicio', icon: 'home' },
+      ]);
+    });
+    menuMenuItemRepository.find.mockImplementationOnce((query: unknown) => {
+      expect(query).toMatchObject({ where: { applicationId: 'app-a' } });
+      return Promise.resolve([{ menuId: 'menu-a', menuItemId: 'item-a', applicationId: 'app-a' }]);
+    });
+    menuItemRepository.find.mockImplementationOnce((query: unknown) => {
+      expect(query).toMatchObject({ where: { applicationId: 'app-a' } });
+      return Promise.resolve([
+        { id: 'item-a', applicationId: 'app-a', externalName: 'Panel', route: '/panel' },
+      ]);
+    });
+
+    await expect(service.getMenusBySession('user-id', 'session-id')).resolves.toEqual([
+      {
+        id: 'menu-a',
+        name: 'Inicio',
+        icon: 'home',
+        items: [{ id: 'item-a', name: 'Panel', route: '/panel', icon: undefined }],
+      },
+    ]);
+    expect(sessionRepository.findOne).toHaveBeenCalledWith({
+      where: { id: 'session-id', user_id: 'user-id', active: true },
+    });
+    expect(applicationRepository.findOne).toHaveBeenCalledWith({
+      where: { id: 'app-a', active: true },
+    });
+  });
+
+  it('returns an empty menu when the session application has no active roles', async () => {
+    sessionRepository.findOne.mockResolvedValueOnce({ application_id: 'app-a' });
+    applicationRepository.findOne.mockResolvedValueOnce({ id: 'app-a', active: true });
+    userRoleRepository.find.mockResolvedValueOnce([{ role_id: 'role-b' }]);
+    roleRepository.find.mockResolvedValueOnce([]);
+
+    await expect(service.getMenusBySession('user-id', 'session-id')).resolves.toEqual([]);
+    expect(roleMenuRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('returns different authorized menus for sessions in different applications', async () => {
+    sessionRepository.findOne.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve({ application_id: where.id === 'session-a' ? 'app-a' : 'app-b' })
+    );
+    applicationRepository.findOne.mockImplementation(({ where }: { where: { id: string } }) =>
+      Promise.resolve({ id: where.id, active: true })
+    );
+    userRoleRepository.find.mockResolvedValue([{ role_id: 'role-a' }, { role_id: 'role-b' }]);
+    roleRepository.find.mockImplementation(({ where }: { where: { applicationId: string } }) =>
+      Promise.resolve(
+        [
+          { id: 'role-a', applicationId: 'app-a' },
+          { id: 'role-b', applicationId: 'app-b' },
+        ].filter((role) => role.applicationId === where.applicationId)
+      )
+    );
+    roleMenuRepository.find.mockImplementation(({ where }) => {
+      const roleIds: unknown = where.role_id instanceof FindOperator ? where.role_id.value : [];
+      return Promise.resolve(
+        [
+          { role_id: 'role-a', menu_id: 'menu-a', application_id: 'app-a', active: true },
+          { role_id: 'role-b', menu_id: 'menu-b', application_id: 'app-b', active: true },
+          { role_id: 'role-b', menu_id: 'forged', application_id: 'app-a', active: true },
+        ].filter(
+          (relation) =>
+            relation.application_id === where.application_id &&
+            Array.isArray(roleIds) &&
+            roleIds.includes(relation.role_id)
+        )
+      );
+    });
+    menuRepository.find.mockImplementation(({ where }: { where: { applicationId: string } }) => {
+      const suffix = where.applicationId.slice(-1);
+      return Promise.resolve([
+        { id: `menu-${suffix}`, applicationId: where.applicationId, externalName: suffix },
+      ]);
+    });
+    menuMenuItemRepository.find.mockImplementation(
+      ({ where }: { where: { applicationId: string } }) => {
+        const suffix = where.applicationId.slice(-1);
+        return Promise.resolve([
+          {
+            menuId: `menu-${suffix}`,
+            menuItemId: `item-${suffix}`,
+            applicationId: where.applicationId,
+          },
+        ]);
+      }
+    );
+    menuItemRepository.find.mockImplementation(
+      ({ where }: { where: { applicationId: string } }) => {
+        const suffix = where.applicationId.slice(-1);
+        return Promise.resolve([
+          { id: `item-${suffix}`, applicationId: where.applicationId, externalName: suffix },
+        ]);
+      }
+    );
+
+    for (const suffix of ['a', 'b']) {
+      const menus = await service.getMenusBySession('user-id', `session-${suffix}`);
+      expect(menus).toEqual([
+        {
+          id: `menu-${suffix}`,
+          name: suffix,
+          icon: undefined,
+          items: [{ id: `item-${suffix}`, name: suffix, route: undefined, icon: undefined }],
+        },
+      ]);
+    }
+
+    sessionRepository.findOne.mockReset();
+    applicationRepository.findOne.mockReset();
+    userRoleRepository.find.mockReset();
+    roleRepository.find.mockReset();
+    roleMenuRepository.find.mockReset();
+    menuRepository.find.mockReset();
+    menuMenuItemRepository.find.mockReset();
+    menuItemRepository.find.mockReset();
+  });
+
+  it.each([null, { application_id: null }])(
+    'rejects a missing, inactive or unscoped session without falling back',
+    async (session) => {
+      sessionRepository.findOne.mockResolvedValueOnce(session);
+      await expect(service.getMenusBySession('user-id', 'session-id')).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(userRoleRepository.find).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rejects a session whose application is unavailable or inactive', async () => {
+    sessionRepository.findOne.mockResolvedValueOnce({ application_id: 'app-a' });
+    applicationRepository.findOne.mockResolvedValueOnce(null);
+    await expect(service.getMenusBySession('user-id', 'session-id')).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(userRoleRepository.find).not.toHaveBeenCalled();
   });
 
   it('filters navigation history by UTC days and includes profile email', async () => {

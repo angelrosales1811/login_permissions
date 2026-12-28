@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ExecutionContext, INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -14,6 +14,7 @@ describe('Navigation history date filters over HTTP', () => {
   const service = {
     getNavigationHistory: jest.fn().mockResolvedValue({ items: [] }),
     exportNavigation: jest.fn().mockResolvedValue({}),
+    getMenusBySession: jest.fn().mockResolvedValue([{ id: 'menu-a', name: 'Inicio', items: [] }]),
   };
 
   beforeAll(async () => {
@@ -25,7 +26,15 @@ describe('Navigation history date filters over HTTP', () => {
       ],
     })
       .overrideGuard(JwtAuthGuard)
-      .useValue({ canActivate: () => true })
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          const req = context
+            .switchToHttp()
+            .getRequest<{ user: { id: string; sessionId: string } }>();
+          req.user = { id: 'user-id', sessionId: 'session-id' };
+          return true;
+        },
+      })
       .overrideGuard(PermissionsGuard)
       .useValue({ canActivate: () => true })
       .compile();
@@ -38,6 +47,15 @@ describe('Navigation history date filters over HTTP', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('uses the authenticated session for my-menu even when a client supplies an application', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/navigation/my-menu?applicationId=other-app')
+      .set('Origin', 'https://other.example')
+      .expect(200);
+    expect(service.getMenusBySession).toHaveBeenCalledWith('user-id', 'session-id');
+    expect(response.body).toEqual([{ id: 'menu-a', name: 'Inicio', items: [] }]);
   });
 
   it('accepts date filters, validates their format and documents them', async () => {

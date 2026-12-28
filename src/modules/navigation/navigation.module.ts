@@ -19,6 +19,7 @@ import { RoleMenu } from '../roles/entities/role-menu.entity';
 import { CatalogInsightsModule } from '../catalog-insights/catalog-insights.module';
 import { MenusCatalogController } from './menus-catalog.controller';
 import { MenuMenuItemsService } from './menu-menu-items.service';
+import { UserSession } from '../auth/entities/user-session.entity';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { MenuMenuItemsService } from './menu-menu-items.service';
       AuditLog,
       RoleModule,
       Application,
+      UserSession,
     ]),
     CatalogInsightsModule,
   ],

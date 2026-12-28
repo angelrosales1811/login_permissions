@@ -206,7 +206,10 @@ export class NavigationController {
   @ApiOperation({
     summary: 'Obtener menú dinámico basado en RoleMenus',
     description: `
-      Genera la navegación efectiva del usuario mediante RoleMenus.
+      Genera la navegación efectiva del usuario mediante RoleMenus, limitada a la
+      aplicación registrada en su sesión activa. La aplicación se establece al
+      iniciar sesión con applicationCode; no se acepta un identificador de aplicación
+      en este endpoint ni se incluye en la respuesta.
 
       Arquitectura:
 
@@ -220,7 +223,7 @@ export class NavigationController {
 
       Compatible con:
 
-      - Navegación multi aplicación
+      - Navegación multi aplicación por sesión
       - Autorización independiente mediante RolePermissions
       `,
   })
@@ -251,7 +254,7 @@ export class NavigationController {
   })
   @UseGuards(JwtAuthGuard)
   async getMyMenu(@CurrentUser() user: AuthUser) {
-    return this.navigationService.getMenusByUser(user.id);
+    return this.navigationService.getMenusBySession(user.id, user.sessionId);
   }
 
   @Get('user/:userId/menu')

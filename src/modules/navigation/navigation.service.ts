@@ -49,6 +49,7 @@ import { requireFound } from '../../common/utils/entity-lookup.util';
 import { applyUserDateFilters } from '../../common/utils/user-date-filter.util';
 import { addUserEmails } from '../../common/utils/user-email.util';
 import { Application } from '../applications/entities/application.entity';
+import { UserSession } from '../auth/entities/user-session.entity';
 
 export interface MenuAccessAuditContext {
   moduleIds: string[];
@@ -94,19 +95,25 @@ export class NavigationService {
     @InjectRepository(Application)
     private readonly applicationRepository: Repository<Application>,
 
+    @InjectRepository(UserSession)
+    private readonly sessionRepository: Repository<UserSession>,
+
     private readonly auditContextService: AuditContextService,
     private readonly auditEntityService: AuditEntityService,
     private readonly auditLogService: AuditLogService,
     private readonly menuMenuItemsService: MenuMenuItemsService
   ) {}
 
-  private async buildMenusFromRoleIds(roleIds: string[]): Promise<MenuResponseDto[]> {
+  private async buildMenusFromRoleIds(
+    roleIds: string[],
+    applicationId?: string
+  ): Promise<MenuResponseDto[]> {
     if (!roleIds.length) {
       return [];
     }
 
     const activeRoles = await this.roleRepository.find({
-      where: { id: In(roleIds), active: true },
+      where: { id: In(roleIds), active: true, ...(applicationId ? { applicationId } : {}) },
     });
     const activeRoleIds = activeRoles.map((role) => role.id);
     if (!activeRoleIds.length) {
@@ -114,7 +121,11 @@ export class NavigationService {
     }
 
     const roleMenus = await this.roleMenuRepository.find({
-      where: { role_id: In(activeRoleIds), active: true },
+      where: {
+        role_id: In(activeRoleIds),
+        active: true,
+        ...(applicationId ? { application_id: applicationId } : {}),
+      },
     });
     if (!roleMenus.length) {
       return [];
@@ -124,6 +135,7 @@ export class NavigationService {
       where: {
         id: In([...new Set(roleMenus.map((relation) => relation.menu_id))]),
         active: true,
+        ...(applicationId ? { applicationId } : {}),
       },
       order: { displayOrder: 'ASC' },
     });
@@ -142,7 +154,11 @@ export class NavigationService {
     }
 
     const menuItemLinks = await this.menuMenuItemRepository.find({
-      where: { menuId: In([...activeMenuIds]), active: true },
+      where: {
+        menuId: In([...activeMenuIds]),
+        active: true,
+        ...(applicationId ? { applicationId } : {}),
+      },
       order: { menuId: 'ASC', displayOrder: 'ASC' },
     });
     const menuItemIds = [...new Set(menuItemLinks.map((relation) => relation.menuItemId))];
@@ -150,7 +166,7 @@ export class NavigationService {
       return [];
     }
     const menuItems = await this.menuItemRepository.find({
-      where: { id: In(menuItemIds), active: true },
+      where: { id: In(menuItemIds), active: true, ...(applicationId ? { applicationId } : {}) },
     });
     const menuItemById = new Map(menuItems.map((item) => [item.id, item]));
     const seenMenuItems = new Set<string>();
@@ -195,6 +211,34 @@ export class NavigationService {
   async getMenusByUser(userId: string): Promise<MenuResponseDto[]> {
     const snapshot = await this.getMenuSnapshotByUser(userId);
     return snapshot.menus;
+  }
+
+  async getMenusBySession(
+    userId: string,
+    sessionId: string
+  ): Promise<Omit<MenuResponseDto, 'applicationId'>[]> {
+    const session = await this.sessionRepository.findOne({
+      where: { id: sessionId, user_id: userId, active: true },
+    });
+    if (!session?.application_id) {
+      throw new UnauthorizedException('Sesión sin aplicación válida');
+    }
+
+    const application = await this.applicationRepository.findOne({
+      where: { id: session.application_id, active: true },
+    });
+    if (!application) {
+      throw new UnauthorizedException('Aplicación de sesión no disponible');
+    }
+
+    const userRoles = await this.userRoleRepository.find({
+      where: { user_id: userId, active: true },
+    });
+    const menus = await this.buildMenusFromRoleIds(
+      userRoles.map((relation) => relation.role_id),
+      session.application_id
+    );
+    return menus.map(({ id, name, icon, items }) => ({ id, name, icon, items }));
   }
 
   async getMenuSnapshotByUser(userId: string): Promise<UserMenuSnapshot> {
